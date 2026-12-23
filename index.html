@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TV Room Simulator</title>
+    <meta
+      name="description"
+      content="55 or 65 inches? Move furniture, test screen sizes and see the view from your sofa in an interactive 3D living room."
+    />
+    <meta name="theme-color" content="#faf9f6" />
+    <meta property="og:title" content="TV Room Simulator" />
+    <meta
+      property="og:description"
+      content="Try a TV before you carry it home. A free, open-source 3D simulator."
+    />
+    <meta property="og:image" content="https://tv-room-simulator.hackhumanity.workers.dev/preview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/screen.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img alt="" width="38" height="38" src="/screen.svg" /><strong>TV Room Simulator</strong>
+      </div>
+      <nav aria-label="Camera">
+        <button data-mode="3d"><i data-lucide="box"></i>3D room</button
+        ><button data-mode="2d"><i data-lucide="scan"></i>Floor plan</button
+        ><button data-mode="seat"><i data-lucide="sofa"></i>Sofa view</button>
+      </nav>
+      <div class="actions">
+        <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+        <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+        <button id="save" title="Save or open a layout">
+          <i data-lucide="folder-open"></i><span>Layouts</span>
+        </button>
+        <a
+          id="repo"
+          aria-label="GitHub repository"
+          href="https://github.com/klausbrave/tv-room-simulator"
+          target="_blank"
+          rel="noreferrer"
+          ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.8-.25.8-.56V20.4c-3.23.7-3.9-1.36-3.9-1.36-.53-1.35-1.29-1.7-1.29-1.7-1.05-.73.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.38.96.1-.74.4-1.26.73-1.55-2.57-.3-5.27-1.29-5.27-5.72 0-1.26.45-2.3 1.19-3.11-.12-.29-.52-1.47.12-3.07 0 0 .98-.31 3.18 1.19a11.05 11.05 0 0 1 5.8 0c2.2-1.5 3.17-1.19 3.17-1.19.65 1.6.25 2.78.13 3.07.74.81 1.19 1.85 1.19 3.11 0 4.44-2.71 5.42-5.29 5.7.42.36.79 1.07.79 2.15v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"
+            /></svg
+          ><span>GitHub</span></a
+        >
+      </div>
+    </header>
+    <main id="space">
+      <canvas
+        id="stageGL"
+        tabindex="0"
+        aria-label="WASD to move, Q down, E up, Shift for speed. Home resets the view. Drag furniture to move it in 3D or plan."
+      ></canvas>
+      <svg id="guides" xmlns="http://www.w3.org/2000/svg"></svg>
+      <button
+        id="grip"
+        hidden
+        aria-label="Rotate selected furniture"
+        title="Drag to rotate, click for a quarter-turn"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" /></svg>
+      </button>
+      <output id="turnAngle" hidden></output>
+
+      <div id="topbar">
+        <label class="selectBox"
+          ><i data-lucide="panels-top-left"></i
+          ><select id="preset" aria-label="Room layout">
+            <option value="lounge">Across the room</option>
+            <option value="bookcase">Bookcase wall</option>
+            <option value="cinema">Cinema wall</option>
+            <option value="corner">Corner stand</option>
+            <option value="original">Original lounge</option>
+            <option value="feng">Supported seating</option>
+            <option value="flow">South-east TV</option>
+          </select></label
+        >
+        <button id="reset" aria-label="Reset layout" title="Reset this layout">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </div>
+      <div id="stageOptions">
+        <button id="lines" title="Show sightlines" aria-label="Sightlines">
+          <i data-lucide="view"></i><span>Sightlines</span>
+        </button>
+        <button id="look" hidden>Look straight</button><button id="versus" hidden>Compare</button>
+      </div>
+      <div id="tools2">
+        <button id="minus" aria-label="Zoom out"><i data-lucide="minus"></i></button
+        ><button id="plus" aria-label="Zoom in"><i data-lucide="plus"></i></button
+        ><button id="fit">Fit</button>
+      </div>
+      <div id="player">
+        <div id="transport">
+          <button id="play">
+            <i data-lucide="play" class="start"></i><i data-lucide="pause" class="pause"></i
+            ><span id="playLabel">Play on TV</span></button
+          ><button id="stop" hidden title="Stop video and restore artwork" aria-label="Stop video">
+            <i data-lucide="square"></i></button
+          ><label title="Play your own video locally" aria-label="Open a video file"
+            ><i data-lucide="upload"></i><input type="file" accept="video/*" id="videoFile"
+          /></label>
+        </div>
+        <a
+          hidden
+          href="https://www.youtube.com/watch?v=f-2F3QD_UyA"
+          rel="noreferrer"
+          target="_blank"
+          id="credit"
+          >Earth · NASA Goddard ↗</a
+        >
+      </div>
+      <div id="playerStatus" hidden role="status"></div>
+      <div id="hint2"></div>
+      <div id="loading" role="status">
+        <img alt="" src="/screen.svg" width="54" height="54" /><span>Setting up the lounge…</span>
+      </div>
+    </main>
+    <div id="readings"></div>
+    <aside id="panel">
+      <div id="tabs">
+        <button data-tab="setup"><i data-lucide="monitor"></i>TV</button
+        ><button data-tab="room"><i data-lucide="armchair"></i>Room</button
+        ><button data-tab="sound"><i data-lucide="audio-lines"></i>Sound</button>
+      </div>
+      <div id="scroll">
+        <div id="setup">
+          <div class="row">
+            <h2>Screen size</h2>
+            <select aria-label="All TV sizes" id="allSizes"></select>
+          </div>
+          <div id="sizes2" class="seg" role="group" aria-label="Featured TVs">
+            <button data-size="55">55″<span id="angle55"></span></button
+            ><button data-size="65">65″<span id="angle65"></span></button>
+          </div>
+          <div class="row note">
+            <a id="spec" rel="noreferrer" target="_blank">Samsung S90F ↗</a><span id="physical"></span>
+          </div>
+          <button id="compareNow">
+            <i data-lucide="panels-top-left"></i><span id="compareLabel">Compare from sofa</span>
+          </button>
+          <div class="rule"></div>
+          <h2>Placement</h2>
+          <div id="mount" class="seg">
+            <button data-wall="0">On a stand</button><button data-wall="1">Wall mount</button>
+          </div>
+          <div id="cabinet" class="row">
+            <label for="consoleWidth">Console width</label
+            ><select id="consoleWidth">
+              <option value="1.3">130 cm</option>
+              <option value="1.6">160 cm</option>
+            </select>
+          </div>
+          <div id="wallFit" hidden role="status">
+            <b></b>
+            <div></div>
+            <span></span>
+          </div>
+
+          <div class="slider">
+            <label id="labelHeight" for="height2"></label><output id="heightVal"></output
+            ><input type="range" id="height2" />
+          </div>
+          <div id="wallLine" class="row">
+            <label for="which">Wall</label
+            ><select id="which">
+              <option value="left">Coral sofa wall</option>
+              <option value="back">Green sofa wall</option>
+              <option value="right">Heat pump wall</option>
+              <option value="front">Bookcase wall</option>
+            </select>
+          </div>
+
+          <div class="rule"></div>
+          <div id="seating">
+            <div class="row">
+              <h2>Viewing seat</h2>
+              <select id="sofa" aria-label="Viewing seat">
+                <option value="emerald">Green sofa</option>
+                <option value="coral">Coral sofa</option>
+              </select>
+            </div>
+            <div class="seg">
+              <button data-seat="1">Left</button><button data-seat="0">Centre</button
+              ><button data-seat="-1">Right</button>
+            </div>
+            <div class="slider">
+              <label for="eye">Seated eye height</label><output id="eyeVal"></output
+              ><input type="range" id="eye" min="70" max="145" step="1" />
+            </div>
+          </div>
+
+          <div id="tune" class="row">
+            <button id="level">Eye level</button><button id="aim30">Fit 30°</button
+            ><button id="aim40">Fit 40°</button>
+          </div>
+          <small id="tuning">Fit moves the sofa to match a viewing angle.</small>
+          <details id="compare">
+            <summary>Screen angles &amp; viewing heights</summary>
+            <div id="sectionView"></div>
+            <div id="comparison"></div>
+            <p id="hardware"></p>
+          </details>
+        </div>
+        <div id="audio" hidden>
+          <h2>Speaker setup</h2>
+          <div class="seg">
+            <button data-audio="off">Off</button><button data-audio="bar">Soundbar</button
+            ><button data-audio="pair">Stereo</button>
+          </div>
+          <p>
+            Try a soundbar under the screen or drag two speakers into place in the room or floor plan.
+          </p>
+          <div id="waveOptions">
+            <div id="pairOptions">
+              <div class="slider">
+                <label for="gap">Speaker spacing</label><output id="gapVal"></output
+                ><input type="range" id="gap" min="50" max="390" />
+              </div>
+              <div class="slider">
+                <label for="forward">In front of TV</label><output id="forwardVal"></output
+                ><input type="range" id="forward" min="0" max="200" />
+              </div>
+              <small
+                >Sliders reset the pair symmetrically, within the room. Drag each speaker for a custom
+                position.</small
+              >
+            </div>
+            <div class="rule"></div>
+            <label class="toggle"><input type="checkbox" id="waves" />Animate sound waves</label>
+            <label class="toggle"><input type="checkbox" id="reflections" />Show wall reflections</label>
+            <p class="legend"><b>●</b> Direct path &nbsp; <b>●</b> First reflection</p>
+            <button id="soundPlan">View sound in floor plan</button>
+            <div class="rule"></div>
+            <h2>Arrival at your seat</h2>
+            <div id="arrival"></div>
+            <p id="balance"></p>
+            <small
+              >Illustration at slow speed. Times assume 343 m/s and four flat, reflective walls.
+              Doorways, surfaces, furniture, speaker direction and bass response are excluded. This is a
+              silent visual guide.</small
+            >
+          </div>
+        </div>
+        <div id="room" hidden>
+          <h2>Furniture</h2>
+          <section id="adjust">
+            <div class="row">
+              <label for="object">Move</label
+              ><select id="object"></select
+              ><button id="hide2"></button>
+            </div>
+            <div id="moves">
+              <div class="row">
+                <button id="spin">Turn 15°</button
+                ><button id="snap" aria-pressed="true">Wall snap</button>
+              </div>
+              <div class="row" id="xy">
+                <label>X <input id="xx" type="number" step="1" aria-label="Across centimetres" /></label
+                ><label>Z <input id="zz" type="number" step="1" aria-label="Down centimetres" /></label
+                >cm
+              </div>
+              <div class="slider" id="rotation">
+                <label for="yaw">Rotation</label><output id="yawVal"></output
+                ><input type="range" id="yaw" min="0" max="360" aria-describedby="rotateHelp" />
+              </div>
+              <div class="row" id="turn">
+                <button id="ccw">↶ 15°</button><button id="cw">15° ↷</button
+                ><button id="quarter">90° ↷</button
+                ><button id="align" title="Rotate parallel to the closest wall direction">Align</button>
+              </div>
+              <small id="rotateHelp"
+                >Drag the round handle to rotate or tap for 90°. Wall snap aligns within 6°. Hold Shift
+                to rotate freely or use Align for an exact wall angle.</small
+              >
+              <small
+                >Position is measured from the top left of the 2D plan. Use arrow keys to move 1 cm or
+                Shift for 10 cm.</small
+              >
+            </div>
+          </section>
+          <details>
+            <summary>Furniture visibility</summary>
+            <div id="visibility"></div>
+          </details>
+
+          <div class="rule"></div>
+          <a
+            class="fork"
+            href="https://github.com/klausbrave/tv-room-simulator#make-it-your-room"
+            rel="noreferrer"
+            target="_blank"
+            >Build your own room ↗</a
+          >
+          <p>
+            Fork the project and give the room guide and photos to your own agent. This showcase runs in
+            your browser.
+          </p>
+          <div id="traditions">
+            <div class="row">
+              <button data-tab="feng">Feng shui</button><button data-tab="vastu">Vastu</button>
+            </div>
+          </div>
+        </div>
+        <section id="guide" hidden>
+          <div id="advice"></div>
+          <div class="slider" id="northBox">
+            <label for="north">North clockwise from plan top</label><output id="northVal"></output
+            ><input type="range" id="north" min="0" max="359" />
+          </div>
+          <div id="pathBox" class="slider">
+            <label for="aisle">Test path width</label><output id="aisleVal"></output
+            ><input id="aisle" type="range" min="45" max="80" />
+          </div>
+          <button id="guidePlan">Show in 2D plan</button>
+        </section>
+
+        <details>
+          <summary>How to read this study</summary>
+          <p>
+            Drag furniture in either room view. Drag empty space to orbit in 3D. Sofa view looks directly
+            at the screen with a fixed horizontal camera angle. The view shows relative size, not
+            life-size pixels.
+          </p>
+          <p>
+            Distance runs from the selected eye point to screen centre. Screen angle is the horizontal
+            angle between the side edges. Turn compares the sofa’s forward direction with the screen.
+            Off-axis compares the TV normal with the eye position in plan. Positive vertical angles look
+            up.
+          </p>
+          <p>
+            The assumed eye point is 9 cm behind the sofa centre line. The field of view uses estimated
+            active width, 12 mm less than the set width. Height uses the casing edges. Furniture and
+            openings are approximate.
+          </p>
+          <p>
+            Start at eye level and adjust the height for your seat. The 55″ and 65″ options reference the
+            Samsung S90F. Other sizes are approximate 16∶9 panels.
+          </p>
+          <p>
+            Sofa view starts at the selected sofa. Compare outlines the other panel size. Move with WASD,
+            Q down and E up. The readings stay tied to your sofa. Home returns you to the seat. The
+            console fixes the bottom edge. A wall mount fixes the centre.
+          </p>
+          <p>
+            Overlap checks use rectangular footprints. The aperture guides and wall previews cannot
+            confirm structural support, clearances or hardware compatibility. Check actual dimensions,
+            console capacity and fixings before purchase.
+          </p>
+          <p>
+            Feng shui and Vastu are optional traditional interpretations. They are independent of the
+            geometry and make no prediction of health or other outcomes.
+          </p>
+        </details>
+        <details>
+          <summary>Play a video on the TV</summary>
+          <div class="row" style="margin-top: 12px">
+            <button data-clip="earth">Play Earth</button><button data-clip="flight">Play Mars</button>
+          </div>
+          <p>
+            Watch silent excerpts from
+            <a href="https://svs.gsfc.nasa.gov/14318/" rel="noreferrer" target="_blank"
+              >Earth, Our Home</a
+            >
+            by NASA Goddard or
+            <a href="https://www.youtube.com/watch?v=wMnOo2zcjXA" target="_blank" rel="noreferrer"
+              >Ingenuity’s flight on Mars</a
+            >
+            by NASA/JPL-Caltech/ASU/MSSS. The file button plays a silent preview of your own video,
+            entirely on this device.
+          </p>
+        </details>
+      </div>
+      <div id="issue" role="status"></div>
+    </aside>
+    <dialog id="layouts">
+      <div class="row">
+        <h2>Layouts</h2>
+        <button id="close2">Close</button>
+      </div>
+      <p id="storage"></p>
+      <div id="slots"></div>
+      <div class="row">
+        <button id="download2">Save file</button><button id="load2">Open file</button
+        ><input id="upload2" type="file" accept=".json" hidden />
+      </div>
+      <p>Layouts save positions and measurements separately from video files.</p>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

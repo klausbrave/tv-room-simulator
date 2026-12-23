@@ -1,0 +1,332 @@
+{
+  "dims": {
+    "W": 4.9,
+    "H": 2.72,
+    "D": 5.338,
+    "th": 0.12,
+    "head": 1.932,
+    "low": 0.415,
+    "openings": [
+      {
+        "side": "back",
+        "type": "window",
+        "key": "back",
+        "near": 2.57,
+        "far": 4.86,
+        "division": 0.224,
+        "top": 1.932,
+        "bottom": 0.415
+      },
+      {
+        "side": "right",
+        "type": "window",
+        "key": "side",
+        "near": 0.04,
+        "far": 2.4,
+        "division": 0.765,
+        "top": 1.932,
+        "bottom": 0.415
+      },
+      {
+        "side": "right",
+        "type": "deck",
+        "key": "return",
+        "near": 4.078,
+        "far": 5.298,
+        "top": 1.926,
+        "bottom": 0
+      },
+      {
+        "side": "front",
+        "type": "deck",
+        "key": "deck",
+        "near": 0.04,
+        "far": 1.25,
+        "top": 1.926,
+        "bottom": 0
+      },
+      {
+        "side": "front",
+        "type": "portal",
+        "key": "kitchen",
+        "near": 2.6900000000000004,
+        "far": 4.0600000000000005,
+        "top": 1.964,
+        "bottom": 0
+      },
+      {
+        "side": "left",
+        "type": "hall",
+        "key": "hall",
+        "near": 0.08,
+        "far": 0.883,
+        "top": 1.964,
+        "bottom": 0
+      },
+      {
+        "side": "left",
+        "type": "blocks",
+        "key": "blocks",
+        "near": 0.898,
+        "far": 1.516,
+        "top": 1.964,
+        "bottom": 0
+      }
+    ]
+  },
+  "pieces": [
+    {
+      "id": "emerald",
+      "label": "Channel-back sofa",
+      "w": 2.1389,
+      "h": 0.8024,
+      "d": 0.7866,
+      "x": 1.4734,
+      "y": 0,
+      "z": 0.4128,
+      "a": 0
+    },
+    {
+      "id": "coral",
+      "label": "Coral rolled-arm sofa",
+      "w": 1.6978,
+      "h": 0.9793,
+      "d": 0.8438,
+      "x": 0.4645,
+      "y": 0,
+      "z": 2.1623,
+      "a": 90
+    },
+    {
+      "id": "ottoman",
+      "label": "Navy buttoned ottoman",
+      "w": 0.3542,
+      "h": 0.343,
+      "d": 0.3542,
+      "x": 2.3058,
+      "y": 0,
+      "z": 1.1778,
+      "a": -0.344
+    },
+    {
+      "id": "chest",
+      "label": "Pine storage chest",
+      "w": 0.4154,
+      "h": 0.4845,
+      "d": 0.9943,
+      "x": 2.7322,
+      "y": 0,
+      "z": 1.1534,
+      "a": 0
+    },
+    {
+      "id": "pine-table",
+      "label": "Pine side table",
+      "w": 0.9289,
+      "h": 0.402,
+      "d": 0.4898,
+      "x": 0.4889,
+      "y": 0,
+      "z": 1.0568,
+      "a": 0
+    },
+    {
+      "id": "cantilever",
+      "label": "Sled-base occasional table",
+      "w": 0.4274,
+      "h": 0.433,
+      "d": 0.3727,
+      "x": 0.4567,
+      "y": 0,
+      "z": 3.2571,
+      "a": 0
+    },
+    {
+      "id": "corner-books",
+      "label": "Round book table",
+      "w": 0.3462,
+      "h": 0.4941,
+      "d": 0.3474,
+      "x": 0.2127,
+      "y": 0,
+      "z": 0.565,
+      "a": 5.157
+    },
+    {
+      "id": "window-table",
+      "label": "Window table and books",
+      "w": 0.5523,
+      "h": 0.6074,
+      "d": 0.2584,
+      "x": 2.9127,
+      "y": 0,
+      "z": 0.1561,
+      "a": 0
+    },
+    {
+      "id": "chair-one",
+      "label": "Tapestry chair 1",
+      "w": 0.4619,
+      "h": 0.8627,
+      "d": 0.4653,
+      "x": 3.5996,
+      "y": 0.0049,
+      "z": 0.3542,
+      "a": -1.891
+    },
+    {
+      "id": "chair-two",
+      "label": "Tapestry chair 2",
+      "w": 0.4619,
+      "h": 0.8627,
+      "d": 0.4653,
+      "x": 4.1197,
+      "y": 0.0146,
+      "z": 0.3396,
+      "a": -2.005
+    },
+    {
+      "id": "chair-three",
+      "label": "Carved navy chair",
+      "w": 0.4619,
+      "h": 0.8627,
+      "d": 0.4653,
+      "x": 4.6212,
+      "y": 0.0049,
+      "z": 0.3337,
+      "a": -6.99
+    },
+    {
+      "id": "braided",
+      "label": "Round braided rug",
+      "w": 1.3271,
+      "h": 0.0093,
+      "d": 1.3271,
+      "x": 3.1625,
+      "y": 0.0005,
+      "z": 4.0924,
+      "a": 7.448
+    },
+    {
+      "id": "runner",
+      "label": "Burgundy runner",
+      "w": 1.1378,
+      "h": 0.0109,
+      "d": 2.0376,
+      "x": 1.5476,
+      "y": 0.002,
+      "z": 4.1031,
+      "a": 0
+    },
+    {
+      "id": "medallion",
+      "label": "Blue medallion rug",
+      "w": 1.2148,
+      "h": 0.0109,
+      "d": 2.1262,
+      "x": 4.0865,
+      "y": 0.002,
+      "z": 1.7798,
+      "a": -0.802
+    },
+    {
+      "id": "mat",
+      "label": "Cream chair mat",
+      "w": 0.967,
+      "h": 0.0117,
+      "d": 0.6102,
+      "x": 4.0924,
+      "y": 0.001,
+      "z": 0.364,
+      "a": 1.49
+    },
+    {
+      "id": "mirror",
+      "label": "Leaning floor mirror",
+      "w": 0.3513,
+      "h": 1.2043,
+      "d": 0.1188,
+      "x": 4.8242,
+      "y": 0,
+      "z": 2.6687,
+      "a": -90
+    },
+    {
+      "id": "desk",
+      "label": "Floral-covered desk",
+      "w": 0.6164,
+      "h": 0.718,
+      "d": 1.3018,
+      "x": 2.7029,
+      "y": 0,
+      "z": 2.214,
+      "a": -2.979
+    },
+    {
+      "id": "cushions",
+      "label": "Floor cushions and checked blanket",
+      "w": 0.5731,
+      "h": 0.3563,
+      "d": 0.5183,
+      "x": 1.4441,
+      "y": 0,
+      "z": 2.2404,
+      "a": 8.021
+    },
+    {
+      "id": "bookshelf",
+      "label": "Five-shelf bookcase",
+      "w": 0.5864,
+      "h": 1.6251,
+      "d": 0.2625,
+      "x": 2.6141,
+      "y": 0,
+      "z": 5.1867,
+      "a": 180
+    },
+    {
+      "id": "bin",
+      "label": "Black mesh basket",
+      "w": 0.2154,
+      "h": 0.246,
+      "d": 0.2154,
+      "x": 3.0591,
+      "y": 0,
+      "z": 5.1457,
+      "a": 0
+    },
+    {
+      "id": "curtain-right",
+      "label": "Pleated deck curtain",
+      "w": 0.541,
+      "h": 2.0438,
+      "d": 0.186,
+      "x": 4.7793,
+      "y": 0,
+      "z": 4.086,
+      "a": -90
+    },
+    {
+      "id": "curtain-front",
+      "label": "Pleated deck curtain",
+      "w": 0.541,
+      "h": 2.0438,
+      "d": 0.186,
+      "x": 3.6025,
+      "y": 0,
+      "z": 5.1769,
+      "a": 180
+    },
+    {
+      "id": "marble",
+      "label": "Small marble table",
+      "w": 0.3142,
+      "h": 0.4396,
+      "d": 0.3142,
+      "x": 2.7185,
+      "y": 0,
+      "z": 0.4742,
+      "a": 0
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "studio",
+  "width": 4.4,
+  "depth": 3.8,
+  "height": 2.55,
+  "openings": [
+    {
+      "side": "left",
+      "type": "window",
+      "near": 0.7,
+      "far": 2.8,
+      "bottom": 0.52,
+      "top": 2.16
+    },
+    {
+      "side": "front",
+      "type": "portal",
+      "near": 0.12,
+      "far": 1,
+      "top": 2.1
+    }
+  ],
+  "tv": {
+    "x": 2.2,
+    "z": 0.26,
+    "a": 0
+  },
+  "items": [
+    {
+      "id": "main",
+      "model": "emerald",
+      "label": "Main sofa",
+      "seat": true,
+      "x": 2.2,
+      "z": 3.1,
+      "a": 180,
+      "w": 2.3,
+      "d": 0.92,
+      "h": 0.86
+    },
+    {
+      "id": "rug",
+      "model": "medallion",
+      "label": "Rug",
+      "x": 2.2,
+      "z": 1.77,
+      "a": 90,
+      "w": 1.5,
+      "d": 2.2
+    },
+    {
+      "id": "shelf",
+      "model": "bookshelf",
+      "label": "Bookcase",
+      "x": 4.22,
+      "z": 1.05,
+      "a": 270
+    },
+    {
+      "id": "table",
+      "label": "Coffee table",
+      "x": 2.2,
+      "z": 1.9,
+      "a": 0,
+      "w": 1.05,
+      "d": 0.48,
+      "h": 0.34,
+      "color": "#a37753"
+    }
+  ]
+}

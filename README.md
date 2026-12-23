@@ -1,0 +1,81 @@
+# TV Room Simulator
+
+**55″ or 65″? And which wall?** I modelled my own lounge so I could see the difference from the sofa before buying a TV.
+
+[Try the 3D room](https://tv-room-simulator.hackhumanity.workers.dev/) · [Compare from the sofa](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=compare&size=65) · [Move the speakers](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=sound) · [Make it your room](#make-it-your-room)
+
+[![Cutaway of the furnished lounge with a TV on the left wall](public/preview.jpg)](https://tv-room-simulator.hackhumanity.workers.dev/)
+
+The Cloudflare site is a static, interactive showcase. Try different sizes, move the furniture and play a video on the TV. The app runs in your browser. It has no account system, file upload endpoint, hosted AI or API keys. If you want a model of your own home, use your own copy and your own agent.
+
+## Make it your room
+
+1. [Fork the repo](https://github.com/klausbrave/tv-room-simulator/fork) or [download the source](https://github.com/klausbrave/tv-room-simulator/archive/refs/heads/main.zip). A public fork is visible to everyone. Keep personal files in a local copy or a separate private repository.
+2. Open your copy in a coding agent that can see images. Give it the prompt below. You can answer its questions in stages.
+3. Attach your photos and dimensions **to your own agent**. For local work you can put them in the ignored `private/` directory. Keep raw photos, footage, addresses and original plans out of `public/` and out of Git. Your agent provider's usual privacy and usage terms apply.
+
+### Paste this into your agent
+
+> Help me recreate my lounge in TV Room Simulator. Read README.md and AGENTS.md. First ask me for photos of all four walls, wide shots from every corner, a seated view towards each possible TV wall, and measurements. Tell me which references would resolve any gaps. Make a measured plan, flag estimates, and check scale against a second known length. Adapt the supplied room template in my copy. Keep the original demo intact as a reference. Run it locally, check 2D, 3D, the sofa view and speaker placement, and give me a comparison of 55″ and 65″ on my two best walls. Keep my images and home details private. Ask before publishing anything.
+
+### What to capture
+
+| Reference | What helps |
+| --- | --- |
+| Four corners | One wide shot from each corner at chest height. Show the floor, ceiling and both adjoining walls. Use the normal 1× lens where possible. |
+| Each wall | A straight-on photo plus an overlapping angle. Include doors, handles, trim, windows, heaters, sockets and curtain stacks. |
+| The seat | Sit normally. Take a photo from eye height looking towards each candidate wall. Measure floor to eyes and eyes to wall. |
+| Scale | Inside wall lengths and ceiling height, then one independent reference such as sofa width. Specify the exact endpoints, such as the **top back** versus **outer arms**. |
+| Fit | Measure uninterrupted width between trims, sill height, doorway widths and offsets from corners, cabinet depth, sofa footprint, screen model and speaker positions. |
+| Optional | A redacted, dimensioned floor plan or a slow walk around the perimeter. Number each wall and tell the agent which furniture can move. |
+
+Remove mail, faces, family photos, reflections and location metadata from anything you share. A rough first model is useful. Measure a tight gap in person before ordering.
+
+## Run locally
+
+Use Node.js 22.12+ or 24 and a current browser with WebGL 2.
+
+```sh
+git clone https://github.com/klausbrave/tv-room-simulator.git
+cd tv-room-simulator
+npm ci
+npm run dev
+```
+
+Open the address printed by Vite. Add `?example=1` to load the [small second room](examples/studio.json) without changing files. Replace `src/room.json` with your adapted copy of that template to make it the default. Restore `{"showcase":true}` to return to the original lounge.
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+The build is a static `dist/` directory. Serve it over HTTP or HTTPS so the model loader can read the assets.
+
+**ChatGPT Sites** · If Sites is available to you, give your agent a clean copy of the project and ask it to run `npm ci` and `npm run build`, then use `dist/` as the static directory for a private Site. Ask it to test WebGL, the model files and playback in preview and confirm the audience before sharing. Leave source photographs and personal measurements that are not needed for the model out of the Site. Rendered geometry and room dimensions are visible to anyone who can load a published build.
+
+## Explore the room
+
+- **3D room** lets you orbit on empty space. Drag a piece of furniture and use its round handle to turn it. It snaps within 6° of a wall. Hold Shift for free rotation. Use **Room → Align** for an exact angle.
+- **Floor plan** shows the footprint, openings and sightlines. Use the arrow keys for 1 cm nudges, or Shift for 10 cm. The **Room** tab also has numeric position fields.
+- **Sofa view** starts at the selected eye position. Choose a seat, adjust eye height and compare the previous size as a dashed outline. WASD moves the camera, Q lowers it, E raises it and Home returns to the seat. Readings stay anchored to the seat.
+- **TV** offers ten sizes from 42″ to 98″. Switch between wall mounting and an adjustable console. The layout menu includes a bookcase-wall option. **Fit 30°** and **Fit 40°** move the sofa. Check the overlap warnings.
+- **Play on TV** shows silent NASA footage. Choose the file icon for a local video. Your file stays in the browser and is excluded from layout saves. H.264 MP4 is a useful starting point. The built-in clips also have a short frame-based fallback.
+- **Sound** switches between a soundbar and two speakers. Drag the speakers independently in plan or 3D. The sliders place a new symmetric pair. The animation shows slow wavefronts. Timings use direct distance and single wall reflections at an assumed 343 m/s. The four-wall approximation ignores absorption, openings, furniture, speaker dispersion and room modes. It cannot predict sound quality.
+- **Layouts** stores three alternatives in this browser and exports small JSON files. A saved layout belongs to the room used to create it. The included lounge also has optional Feng shui and Vastu overlays in the Room tab.
+
+## How to read the numbers
+
+Distance runs from the selected eye point to the screen centre. Screen angle is the horizontal angle between the two display edges. Off-axis is measured from the TV face normal. Head turn is measured from the sofa's forward direction. A positive vertical angle looks up. The view is a perspective comparison, so screen pixels are not life-size.
+
+The reference panels use Samsung New Zealand's [55″ S90F](https://www.samsung.com/nz/tvs/oled-tv/s90f-55-inch-oled-4k-smart-tv-qa55s90fasxnz/) and [65″ S90F](https://www.samsung.com/nz/tvs/oled-tv/s90f-65-inch-oled-4k-smart-tv-qa65s90faexnz/) casing dimensions. The active area is an estimate. Other diagonals use a 16∶9 rectangle plus an approximate bezel. Hardware and stands are illustrative. Confirm real wall clearances, support, mounting points and weight limits separately.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) for the room schema, file map and checks. No hosted service is necessary. Please use fictional dimensions and non-identifying assets in examples and pull requests.
+
+## Licence and credits
+
+The code and original modelling work are available under the [MIT licence](LICENSE). [Third-party notices](public/third-party.txt) cover Three.js, meshoptimizer, Lucide and Manrope. The sample room contains stylised materials, including textile details derived from the owner's lounge.
+
+Media retain their source terms and are excluded from the software licence. The included silent excerpts and their lower-frame-rate previews come from [Earth, Our Home](https://svs.gsfc.nasa.gov/14318/) by NASA’s Goddard Space Flight Center and [Ingenuity’s first flight](https://science.nasa.gov/resource/first-video-of-nasas-ingenuity-mars-helicopter-in-flight/) by NASA/JPL-Caltech/ASU/MSSS. See [NASA media guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/) and [JPL use terms](https://www.jpl.nasa.gov/jpl-image-use-policy/). No endorsement is implied.

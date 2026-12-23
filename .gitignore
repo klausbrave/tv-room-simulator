@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.cloudflare/
+private/
+.env*
+.DS_Store
+*.local
+*.log
+.vscode/
+playwright-report/
+test-results/

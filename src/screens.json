@@ -1,0 +1,18 @@
+{
+  "55": {
+    "model": "QA55S90FAEXNZ",
+    "w": 1.2254,
+    "h": 0.7086,
+    "weight": 17.3,
+    "vesa": "300 × 200",
+    "link": "https://www.samsung.com/nz/tvs/oled-tv/s90f-55-inch-oled-4k-smart-tv-qa55s90fasxnz/"
+  },
+  "65": {
+    "model": "QA65S90FAEXNZ",
+    "w": 1.4443,
+    "h": 0.8317,
+    "weight": 20.4,
+    "vesa": "300 × 200",
+    "link": "https://www.samsung.com/nz/tvs/oled-tv/s90f-65-inch-oled-4k-smart-tv-qa65s90faexnz/"
+  }
+}
