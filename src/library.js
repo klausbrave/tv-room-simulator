@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bookcase, collection, imageMap, ledges, rowName, surface } from './volumes.js'
 import './library.css'
+import { coverArt } from './cover-art.js'
 import { readingTable } from './reading-table.js'
 const clamp = T.MathUtils.clamp
 const fold = (s) =>
@@ -196,7 +197,7 @@ export async function library(root, local, onDraw) {
  <div class="folio-index">
  <div class="searchBar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="bookQuery" type="search" placeholder="Find a title or author" aria-label="Find a title or author" autocapitalize="off" autocomplete="off"></div>
  <div id="folioModes"><button data-browse="spines">Spines</button><button data-browse="covers">Covers</button><button data-browse="saved">Reading table<span id="readingCount"></span></button></div>
- <div id="listing"><div class="indexTitle"><strong id="sectionName"></strong><small id="numBooks"></small></div><div id="bookRows"></div></div>
+ <div id="listing"><label id="artOptions" hidden><input type="checkbox" id="galleryArt" aria-describedby="artCaption"><span>Show Open Library covers<small id="artCaption"></small></span></label><div class="indexTitle"><strong id="sectionName"></strong><small id="numBooks"></small></div><div id="bookRows"></div></div>
  <div id="inHand" hidden>
  <div class="turnPages"><small id="bookLoc"></small><button id="prevBook" aria-label="Previous book">←</button><button id="nextBook" aria-label="Next book">→</button></div>
  <h2 id="bookTitle"></h2><p id="authorLine"></p><p id="bookNote"></p>
@@ -303,8 +304,13 @@ export async function library(root, local, onDraw) {
     eye = goal = focus(row)
     draw()
   }
-  const covers = new Map()
-  const table = readingTable(dialog, data, (b) => covers.get(b.i) || jacket(b, true), {
+  const covers = coverArt(dialog, books)
+  el('galleryArt').onchange = () => {
+    table.refresh()
+    list()
+  }
+  const table = readingTable(dialog, data, (b) => covers.available(b) || jacket(b, true), {
+    covers,
     pick,
     level,
     restore,
@@ -455,16 +461,8 @@ export async function library(root, local, onDraw) {
     button.disabled = true
     button.textContent = 'Checking cover…'
     try {
-      const img = covers.get(b.i) || new Image()
-      if (!covers.has(b.i)) {
-        img.crossOrigin = 'anonymous'
-        img.referrerPolicy = 'no-referrer'
-        img.src = 'https://covers.openlibrary.org/b/isbn/' + b.isbn + '-L.jpg?default=false'
-        await img.decode()
-        if (img.width < 50) throw new Error('No cover')
-        covers.set(b.i, img)
-        table.refresh()
-      }
+      const img = await covers.lookup(b, !covers.enabled())
+      table.refresh()
       if (outfit !== clothes) return
       outfit.set(imageMap(new T.Texture(img)))
       // A new Texture has no pending GPU upload until it is marked dirty.
@@ -490,7 +488,7 @@ export async function library(root, local, onDraw) {
     const b = books[k]
     row = b.row
     mark()
-    search.value = ''
+    if (!table.faceOut) search.value = ''
     if (Math.abs(eye - starts[k].p.y) > spanY * 0.36) eye = goal = focus(row)
     else goal = eye
     selected = k
@@ -502,7 +500,12 @@ export async function library(root, local, onDraw) {
     hand.add(m)
     clothes = dress(m, b, data)
     outline(b)
-    if (b.isbn && !b.face && (covers.has(k) || el('autoArt').checked)) el('catalogArt').click()
+    if (
+      b.isbn &&
+      !b.face &&
+      (covers.available(b) || (table.faceOut && covers.enabled()) || el('autoArt').checked)
+    )
+      el('catalogArt').click()
     canvas.focus({ preventScroll: true })
     draw()
   }
@@ -648,6 +651,8 @@ export async function library(root, local, onDraw) {
     if (selected !== -1) restore()
     over(-1)
     dialog.close()
+    covers.stop()
+    table.refresh()
   }
   el('leaveBooks').onclick = leave
   el('rowUp').onclick = () => level(row - 1)

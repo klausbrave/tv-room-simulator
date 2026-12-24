@@ -139,6 +139,35 @@
   background: var(--page);
   box-shadow: 0 1px 4px #24281318;
 }
+#artOptions {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  margin: -4px 0 20px;
+}
+#library #artOptions small {
+  display: block;
+  margin-top: 2px;
+  text-transform: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+#artOptions input {
+  margin: 2px 0;
+  accent-color: var(--forest);
+}
+@media (max-width: 780px), (max-height: 560px) {
+  #artOptions {
+    margin: 2px 0 10px;
+    font-size: 12px;
+  }
+}
 #readingCount {
   font-variant-numeric: tabular-nums;
 }

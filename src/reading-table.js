@@ -1,6 +1,11 @@
 import './reading-table.css'
 
-export function readingTable(dialog, data, thumbnail, { pick, level, restore, active, locate, update }) {
+export function readingTable(
+  dialog,
+  data,
+  thumbnail,
+  { pick, level, restore, active, locate, update, covers },
+) {
   const el = (id) => dialog.querySelector('#' + id)
   const gallery = el('gallery')
   const key = 'room.books.' + (data.local ? 'local' : 'sample') + '.v1'
@@ -95,9 +100,11 @@ export function readingTable(dialog, data, thumbnail, { pick, level, restore, ac
     if (all || term)
       for (const b of dialog.querySelectorAll('#levels .single-row'))
         b.setAttribute('aria-pressed', false)
+    el('artOptions').hidden = !faceOut || !data.local
     gallery.hidden = !faceOut
     el('shelfNav').hidden = faceOut
     if (!faceOut) {
+      covers.stop()
       prior = ''
       return list
     }
@@ -167,6 +174,7 @@ export function readingTable(dialog, data, thumbnail, { pick, level, restore, ac
       gallery.replaceChildren(msg)
     } else gallery.replaceChildren(grid, text)
     gallery.scrollTop = offset
+    covers.watch()
     return list
   }
   count()
