@@ -6,6 +6,20 @@ export function player(sets, draw) {
     root.traverse((o) => {
       if (o.isMesh && o.material.name === 'OLED landscape') screen.push([o.material, o.material.map])
     })
+  // The landscape is shared between both mounts. Keep the full-height
+  // original on disk and sample the central 16:9 region without stretching.
+  new T.TextureLoader().load(import.meta.env.BASE_URL + 'mitre-peak.jpg', (map) => {
+    map.colorSpace = T.SRGBColorSpace
+    map.flipY = false
+    map.anisotropy = 8
+    map.repeat.y = map.image.width / map.image.height / (16 / 9)
+    map.offset.y = (1 - map.repeat.y) / 2
+    for (const item of screen) {
+      if (item[0].map === item[1]) item[0].map = map
+      item[1] = map
+    }
+    draw()
+  })
   const video = document.createElement('video')
   video.playsInline = true
   video.loop = true
@@ -14,6 +28,9 @@ export function player(sets, draw) {
   const texture = new T.VideoTexture(video)
   texture.colorSpace = T.SRGBColorSpace
   texture.flipY = false
+  texture.generateMipmaps = true
+  texture.minFilter = T.LinearMipmapLinearFilter
+  texture.anisotropy = 4
   let userURL,
     playing = false,
     fallback = false,
@@ -22,8 +39,8 @@ export function player(sets, draw) {
     timer,
     request = 0
   const frames = document.createElement('canvas')
-  frames.width = 320
-  frames.height = 180
+  frames.width = 640
+  frames.height = 360
   const ctx = frames.getContext('2d')
   const motion = new T.CanvasTexture(frames)
   motion.colorSpace = T.SRGBColorSpace
@@ -49,7 +66,19 @@ export function player(sets, draw) {
     draw()
   }
   function nextFrame() {
-    ctx.drawImage(stills, (frame % 10) * 320, Math.floor(frame / 10) * 180, 320, 180, 0, 0, 320, 180)
+    const w = stills.naturalWidth / 10,
+      h = stills.naturalHeight / 10
+    ctx.drawImage(
+      stills,
+      (frame % 10) * w,
+      Math.floor(frame / 10) * h,
+      w,
+      h,
+      0,
+      0,
+      frames.width,
+      frames.height,
+    )
     motion.needsUpdate = true
     frame = (frame + 1) % 100
     draw()

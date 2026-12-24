@@ -8,10 +8,18 @@
 
 The Cloudflare site is a static, interactive showcase. Try different sizes, move the furniture and play a video on the TV. The app runs in your browser. It has no account system, file upload endpoint, hosted AI or API keys. If you want a model of your own home, use your own copy and your own agent.
 
+## Try eight viewpoints
+
+Start with the [65″ U-shape](https://tv-room-simulator.hackhumanity.workers.dev/?layout=audience&view=sightlines), [65″ staggered rows](https://tv-room-simulator.hackhumanity.workers.dev/?layout=staggered&view=sightlines) or [77″ arc](https://tv-room-simulator.hackhumanity.workers.dev/?layout=arc&view=sightlines&camera=3d). Each loads eight example adults across one three-seater, two two-seaters and two chairs. **Fill all 9** adds the last viewer. Use **Undo** to return to a layout after trying a different one.
+
+Each numbered line joins one seated eye point to the screen centre. Select a number, then **See view**. Drag the TV or furniture in the floor plan to update every seat. The green floor area shows the horizontal viewing band within 35° of the centreline. The triangle shows how much of the selected viewer’s field the screen fills. The short line from their seat shows which way their body faces. In **Views**, **Match eyes** targets the group’s median seated eye level. Enter your own floor-to-eye measurements before choosing a console height. For a wall mount the height is to the centre of the display. The bracket position depends on the actual hardware.
+
+Green means the screen fills 30°–40° horizontally, the viewer is within 35° of the screen normal, head turn is at most 35°, elevation is within ±15°, and all 153 sampled paths are clear. Amber indicates a miss or partial obstruction. Red flags a blocked centre, a viewer behind the TV, angles outside 22°–50°, turn or off-axis above 50°, or elevation beyond ±22°. [RTINGS](https://www.rtings.com/tv/reviews/by-size/size-to-distance-relationship) gives the 30°–40° viewing range. The other thresholds are planning choices. Head, shoulder and furniture shapes approximate visibility across a 17 by 9 grid. Red cells indicate hidden patches of the image. Placement suggestions check nearby furniture footprints. Check doors and walking routes separately.
+
 ## Explore the room
 
 - [Movie night](https://tv-room-simulator.hackhumanity.workers.dev/?layout=night&view=people) starts with two people and an extra wingback. **People** adds viewers to empty seats and lets you move them, adjust height and look from their position. Seated eye height starts at the seat surface plus 43.5% of standing height. Replace that estimate with a measurement for fitting.
-- **Room** adds and removes furniture. Select a high-back chair, patterned wingback or three-seat sofa to inspect it or edit its dimensions. The initial dimensions are estimates. Use **Walk through the room** to move between viewpoints. Drag to look around and use W, A, S, D to walk and Q or E to change height.
+- **Room** adds and removes furniture. Select a high-back chair, patterned wingback, two-seater or three-seat sofa to inspect it or edit its dimensions. The initial dimensions are estimates. Use **Walk through the room** to move between viewpoints. Drag to look around and use W, A, S, D to walk and Q or E to change height.
 - [Browse the sample books](https://tv-room-simulator.hackhumanity.workers.dev/?layout=original&view=books) by spine, cover or author. Click to pull one out, drag to turn it, then press Escape to return it. **Find on shelf** highlights the copy in its original slot. **Reading table** and notes are stored in this browser, separately from exported room layouts.
 
 The public demo uses a sample collection of classics with original typographic jackets. The face-out browsing and reading table take inspiration from [Jem's Shelves](https://github.com/jem-computer/shelves). The app does not include full book texts. An optional owner-installed catalogue can link to bibliographic records and request an individual jacket from the [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers) by ISBN. In a private collection the optional **Show Open Library covers** switch looks up visible titles as you browse and gives priority to your own cover photos. Only ISBNs are used for the requests. Catalogue jackets can be from other editions.
@@ -76,7 +84,7 @@ The build is a static `dist/` directory. Serve it over HTTP or HTTPS so the mode
 
 Distance runs from the selected eye point to the screen centre. Screen angle is the horizontal angle between the two display edges. Off-axis is measured from the TV face normal. Head turn is measured from the sofa's forward direction. A positive vertical angle looks up. The view is a perspective comparison, so screen pixels are not life-size.
 
-The reference panels use Samsung New Zealand's [55″ S90F](https://www.samsung.com/nz/tvs/oled-tv/s90f-55-inch-oled-4k-smart-tv-qa55s90fasxnz/) and [65″ S90F](https://www.samsung.com/nz/tvs/oled-tv/s90f-65-inch-oled-4k-smart-tv-qa65s90faexnz/) casing dimensions. The active area is an estimate. Other diagonals use a 16∶9 rectangle plus an approximate bezel. Hardware and stands are illustrative. Confirm real wall clearances, support, mounting points and weight limits separately.
+All ten diagonals reference individual [Samsung New Zealand models](src/screens.json), including cabinet dimensions, stand lift, base footprint, weight and VESA pattern. Visible image width is estimated with 6 mm of bezel on each side. [Samsung’s sizing guide](https://www.samsung.com/nz/tvs/tv-buying-guide/what-size-tv-should-i-get/) uses 1.2 times the diagonal for an immersive picture. Its [height guide](https://www.samsung.com/us/support/answer/ANS10006945/) recommends measuring seated eye level. Hardware and stand shapes are illustrative. Confirm real wall clearances, support, mounting points and weight limits separately.
 
 ## Contributing
 
@@ -85,5 +93,7 @@ Read [AGENTS.md](AGENTS.md) for the room schema, file map and checks. No hosted 
 ## Licence and credits
 
 The code and original modelling work are available under the [MIT licence](LICENSE). [Third-party notices](public/third-party.txt) cover Three.js, meshoptimizer, Lucide and Manrope. The sample room contains stylised materials, including textile details derived from the owner's lounge.
+
+The TV still is [Mitre Peak, Milford Sound](https://commons.wikimedia.org/wiki/File:Mitre_Peak_Milford_Sound_NZ_(13421096135).jpg) by Bernard Spragg. NZ (CC0).
 
 Media retain their source terms and are excluded from the software licence. The included silent excerpts and their lower-frame-rate previews come from [Earth, Our Home](https://svs.gsfc.nasa.gov/14318/) by NASA’s Goddard Space Flight Center and [Ingenuity’s first flight](https://science.nasa.gov/resource/first-video-of-nasas-ingenuity-mars-helicopter-in-flight/) by NASA/JPL-Caltech/ASU/MSSS. See [NASA media guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/) and [JPL use terms](https://www.jpl.nasa.gov/jpl-image-use-policy/). No endorsement is implied.

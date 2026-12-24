@@ -36,12 +36,16 @@ import {
   occupant,
   restoreSeating,
   seatCount,
+  seatOffset,
 } from './seats.js'
 import { seatModel, sizeModel, viewerModels } from './seat-models.js'
 import { bindSeating } from './seating-panel.js'
 import './seating.css'
 import { sizes, panel } from './geometry.js'
 import { soundScene, registerSpeakers, speakers, positionPair } from './sound.js'
+import { pointerNDC, startLook, dragLook } from './pointer.mjs'
+import { groupLayout, groupExamples } from './sightlines.js'
+import { viewingPanel, drawViews } from './sight-panel.js'
 import { player } from './player.js'
 createIcons({
   icons: {
@@ -209,6 +213,7 @@ export async function start() {
     a.preset = name
     const move = (id, x, z, yaw) => Object.assign(p[id], { x, z, a: yaw, hide: false })
     const hide = (...ids) => ids.forEach((id) => (p[id].hide = true))
+    if (Object.hasOwn(groupExamples, name)) return groupLayout(a, 8, name)
     if (name === 'original') {
       move('tv', 1.55, 3.91, 180)
     } else if (name === 'bookcase') {
@@ -276,7 +281,7 @@ export async function start() {
     a.waves = v.waves !== false
     if (Number.isFinite(v.forward)) a.forward = clamp(v.forward, 0, 2)
     if (Number.isFinite(v.gap)) a.gap = clamp(v.gap, 0.5, 3.9)
-    if (v.cabinet === 1.3) a.cabinet = 1.3
+    if ([1.3, 1.6, 1.9, 2.2].includes(v.cabinet)) a.cabinet = v.cabinet
     for (const [k, l, h] of [
       ['height', 0.55, 2.3],
       ['base', 0.32, 0.86],
@@ -325,7 +330,8 @@ export async function start() {
     sideAngle = 0,
     pitch = 0,
     planScale = 1
-  let pan = [0, 0]
+  let pan = [0, 0],
+    viewData
   const canvas = $('stageGL'),
     area = $('space'),
     grip = $('grip'),
@@ -360,7 +366,7 @@ export async function start() {
   const scene = new T.Scene(),
     orbit = new T.OrthographicCamera(-4, 4, 4, -4, 0.02, 60),
     top = new T.OrthographicCamera(-4, 4, 4, -4, 0.02, 60),
-    seat = new T.PerspectiveCamera(55, 1, 0.018, 55)
+    seat = new T.PerspectiveCamera(55, 1, 0.045, 42)
   const controls = new OrbitControls(orbit, canvas)
   // Seat comparison stays anchored at the selected viewer's eye position.
   // Keep the camera offset separate from furniture and the sofa used for readings.
@@ -393,7 +399,9 @@ export async function start() {
     $('fit').textContent = away ? 'Back to seat' : 'Fit'
     $('hint2').textContent =
       mode === '2d'
-        ? 'Drag to move  ·  Scroll to zoom'
+        ? tab === 'study'
+          ? 'Select a number · Drag a seat or the TV · Scroll to zoom'
+          : 'Drag to move  ·  Right-drag to pan  ·  Scroll to zoom'
         : (away
             ? 'Readings from ' + label(s.sofa)
             : mode === 'seat'
@@ -406,6 +414,9 @@ export async function start() {
     sideAngle = pitch = 0
     movementHint()
   }
+  controls.rotateSpeed = 0.52
+  controls.screenSpacePanning = true
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   controls.maxPolarAngle = Math.PI * 0.483
   controls.minZoom = 0.65
   controls.maxZoom = 5
@@ -460,8 +471,21 @@ export async function start() {
       m.map = null
       m.color.set('#ece6d9')
     }
-    if (m.name === 'OLED landscape')
-      o.material = new T.MeshBasicMaterial({ name: m.name, map: m.map, toneMapped: false })
+    if (m.name === 'OLED landscape') {
+      // The imported panel cleared the bezel by less than 0.1 mm. Give it
+      // real separation and a small depth bias even on 16-bit depth buffers.
+      o.position.z += 0.002
+      o.material = new T.MeshBasicMaterial({
+        name: m.name,
+        map: m.map,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetUnits: -2,
+        polygonOffsetFactor: -0.5,
+      })
+      o.castShadow = o.receiveShadow = false
+      return
+    }
     o.castShadow =
       !m.transparent && !/plaster|skirting|edging|glass|sill|frame reveal|joinery/i.test(m.name)
     o.receiveShadow = !m.transparent
@@ -481,6 +505,35 @@ export async function start() {
   plinth.receiveShadow = true
   plinth.visible = false
   scene.add(plinth)
+  // Resize only the bottom of the example pedestal to the measured gap.
+  // Scaling the whole 65-inch model otherwise makes small TVs float and large ones sink.
+  const footVertices = []
+  sets.pedestal.updateMatrixWorld(true)
+  sets.pedestal.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const attr = mesh.geometry.attributes.position,
+      scale = mesh.matrixWorld.elements[5]
+    const vertices = []
+    for (let i = 0; i < attr.count; i++) {
+      const y = attr.getY(i),
+        above = mesh.matrixWorld.elements[13] + scale * y
+      if (above < kit.specs[65].lift)
+        vertices.push([i, y, clamp(1 - above / kit.specs[65].lift, 0, 1) / scale])
+    }
+    if (vertices.length) footVertices.push({ mesh, attr, vertices })
+  })
+  let lastSize
+  function fitFeet(sp, scale) {
+    if (lastSize === sp.diagonal) return
+    lastSize = sp.diagonal
+    const shift = kit.specs[65].lift - sp.lift / scale
+    for (const { mesh, attr, vertices } of footVertices) {
+      for (const [i, y, weight] of vertices) attr.setY(i, y + shift * weight)
+      attr.needsUpdate = true
+      mesh.geometry.computeBoundingBox()
+      mesh.geometry.computeBoundingSphere()
+    }
+  }
   const peopleModels = viewerModels(scene)
   const sound = soundScene(scene, W, D),
     playing = player(sets, schedule)
@@ -493,8 +546,8 @@ export async function start() {
         Math.max(0.55, Math.ceil(sp.h * 50) / 100 + 0.02),
         Math.min(2.3, Math.floor((H - sp.h / 2 - 0.02) * 100) / 100),
       )
-    s.centre = s.wall ? s.height : s.base + 0.065 + sp.h / 2
-    s.offset = s.seat * P(s.sofa).w * 0.23
+    s.centre = s.wall ? s.height : s.base + sp.lift + sp.h / 2
+    s.offset = seatOffset(P(s.sofa), s.seat)
     Object.assign(t, {
       w: s.wall ? sp.w : Math.max(s.cabinet, sp.w),
       d: s.wall ? 0.08 : 0.42,
@@ -547,6 +600,8 @@ export async function start() {
     if (inspection && (inspection !== s.selected || P(s.selected).hide || mode !== '3d')) fit()
   }
   function sync() {
+    if (tab === 'study' && s.people.length && !occupant(s))
+      useSeat(s, s.people[0].sofa, s.people[0].seat)
     refreshSeats()
     align()
     for (const id of speakers) P(id).hide = s.audio !== 'pair'
@@ -564,7 +619,8 @@ export async function start() {
       o.visible = stand ? !s.wall : id === screenKey()
       const sp = spec(),
         scale = sp.h / kit.specs[65].h
-      o.position.set(t.x, stand ? 0 : s.wall ? t.y : s.base + 0.065 * (1 - scale), t.z)
+      if (id === 'pedestal') fitFeet(sp, scale)
+      o.position.set(t.x, stand ? 0 : s.wall ? t.y : s.base + sp.lift - kit.specs[65].lift * scale, t.z)
       o.scale.set(stand ? s.cabinet / 1.6 : sp.w / kit.specs[65].w, stand ? s.base / 0.5 : scale, 1)
       o.rotation.y = t.a * rad
     }
@@ -653,8 +709,10 @@ export async function start() {
         seat.position.copy(V(m.eye, s.eye))
         seat.lookAt(straight ? V(add(m.eye, vec(P(s.sofa).a)), s.eye) : V(m.target, s.centre))
       }
-      seat.rotateY(sideAngle)
-      seat.rotateX(pitch)
+      seat.rotation.reorder('YXZ')
+      seat.rotation.y += sideAngle
+      seat.rotation.x = clamp(seat.rotation.x + pitch, -1.48, 1.48)
+      seat.rotation.z = 0
       seat.position.add(walk)
     }
     cam.updateMatrixWorld()
@@ -809,7 +867,7 @@ export async function start() {
     if (mode === 'seat') {
       const n = compareSize,
         sp = kit.specs[n],
-        z = s.wall ? s.height : s.base + 0.065 + sp.h / 2
+        z = s.wall ? s.height : s.base + sp.lift + sp.h / 2
       const corners = [
         [-1, 1],
         [1, 1],
@@ -908,8 +966,10 @@ export async function start() {
     const eye = xy(m.eye, s.eye),
       a = xy(m.target, s.centre),
       color = m.behind ? amber : green
-    if (showLines) {
-      const end = (v) => xy(add(m.target, vec(t.a + 90), (v * (spec().w - 0.012)) / 2), s.centre)
+    if (showLines && viewData && !['sound', 'vastu', 'feng'].includes(tab)) {
+      content += drawViews(s, viewData, spec(), xy, flat)
+    } else if (showLines) {
+      const end = (v) => xy(add(m.target, vec(t.a + 90), (v * spec().active) / 2), s.centre)
       shape([eye, end(-1), end(1)], color, 0.14, color, 1.1)
       line(eye, a, color, 1.8, '4 4')
       line(eye, xy(add(m.eye, vec(p.a), 0.45), s.eye), amber, 2)
@@ -1046,7 +1106,9 @@ export async function start() {
       )
         issues.push(label(a) + ' near doorway')
     }
-    if (!s.wall && sp.w > s.cabinet) issues.push('Screen overhangs the console')
+    if (!s.wall && sp.footWidth > s.cabinet)
+      issues.push('TV feet are wider than the console. Choose a wider console.')
+    else if (!s.wall && sp.w > s.cabinet) issues.push('Screen overhangs the console')
     if (t.h > H || t.y < 0) issues.push('Check vertical clearance')
     if (m.behind) issues.unshift('You are behind the screen. Rotate or move the TV')
     if (m.turn > 70) issues.unshift('Sofa faces away from the screen. Rotate the sofa')
@@ -1095,7 +1157,7 @@ export async function start() {
       )
       .join('')
     $('allSizes').value = s.size
-    $('spec').textContent = sp.link ? 'Samsung S90F ↗' : '16∶9 estimate'
+    $('spec').textContent = sp.link ? 'Samsung ' + sp.series + ' ↗' : '16∶9 estimate'
     if (sp.link) $('spec').href = sp.link
     else $('spec').removeAttribute('href')
     $('physical').textContent = (sp.w * 100).toFixed(1) + ' × ' + (sp.h * 100).toFixed(1) + ' cm'
@@ -1112,7 +1174,13 @@ export async function start() {
           : cm(s.cabinet) +
             ' × 42 cm oak console · ' +
             sp.weight +
-            ' kg TV<br>36.6 × 26.52 cm Samsung pedestal')
+            ' kg TV<br>' +
+            (sp.footWidth * 100).toFixed(1) +
+            ' × ' +
+            (sp.footDepth * 100).toFixed(1) +
+            ' cm base · ' +
+            (sp.lift * 100).toFixed(1) +
+            ' cm lift')
     movementHint()
     const y = (h) => 92 - h * 33
     const b = s.centre - sp.h / 2,
@@ -1172,7 +1240,7 @@ export async function start() {
             field +
             '</td>' +
             [30, 40]
-              .map((a) => '<td>' + meter((spec.w - 0.012) / (2 * Math.tan((a * rad) / 2))) + '</td>')
+              .map((a) => '<td>' + meter(spec.active / (2 * Math.tan((a * rad) / 2))) + '</td>')
               .join('') +
             '</tr>'
           )
@@ -1270,6 +1338,7 @@ export async function start() {
       for (const b of all('[data-' + id + ']'))
         b.setAttribute('aria-pressed', String(b.dataset[id] === String(attr)))
     refreshPanel()
+    viewData = refreshStudy(tab, mode)
     $('people').hidden = tab !== 'people'
     $('inspect').textContent = inspection ? 'Back to room' : 'Inspect'
     $('sofa').value = s.sofa
@@ -1359,6 +1428,8 @@ export async function start() {
     ) {
       query.delete('layout')
       query.delete('size')
+      query.delete('viewer')
+      query.delete('camera')
       if (query.get('view') === 'chair') query.delete('view')
       window.history.replaceState(null, '', location.pathname + '?' + query + location.hash)
     }
@@ -1405,7 +1476,7 @@ export async function start() {
   $('level').onclick = () =>
     act(() => {
       if (s.wall) s.height = s.eye
-      else s.base = clamp(Math.round((s.eye - 0.065 - spec().h / 2) * 100) / 100, 0.32, 0.86)
+      else s.base = clamp(Math.round((s.eye - spec().lift - spec().h / 2) * 100) / 100, 0.32, 0.86)
     })
   for (const target of [30, 40])
     $('aim' + target).onclick = () =>
@@ -1413,7 +1484,7 @@ export async function start() {
         const q = local(
           tv(),
           s.offset,
-          (s.wall ? 0.04 : 0.02) + (spec().w - 0.012) / (2 * Math.tan((target * rad) / 2)) - 0.09,
+          (s.wall ? 0.04 : 0.02) + spec().active / (2 * Math.tan((target * rad) / 2)) - 0.09,
         )
         const o = P(s.sofa)
         s.selected = s.sofa
@@ -1471,6 +1542,53 @@ export async function start() {
   $('tourBooks').onclick = () => $('books').click()
   $('walkIn').hidden = !demo
   $('walkIn').onclick = () => visit('interior')
+  function loadGroup(name = 'audience') {
+    tab = 'study'
+    showLines = true
+    $('scroll').scrollTop = 0
+    act(() => {
+      s = preset(name)
+    })
+    fit()
+    setMode('2d')
+  }
+  const refreshStudy = viewingPanel({
+    state: () => s,
+    label,
+    chairs: () => sofas,
+    act,
+    screen: spec,
+    view: setMode,
+    showTab: (name) => document.querySelector('[data-tab="' + name + '"]').click(),
+    loadGroup,
+    reset: () => {
+      resetWalk()
+      sync()
+    },
+    resizeTV: changeSize,
+    sizes,
+    mount: (wall) => document.querySelector('[data-wall="' + wall + '"]').click(),
+    limit: () =>
+      s.wall
+        ? [
+            Math.max(55, Math.ceil(spec().h * 50) + 2),
+            Math.min(230, Math.floor((H - spec().h / 2) * 100)),
+          ]
+        : [32, 86],
+    change(fn) {
+      if (fn) {
+        editStart ??= clone(s)
+        fn()
+        sync()
+      } else {
+        if (editStart) record(editStart)
+        editStart = null
+      }
+    },
+    sample: demo,
+    W,
+    D,
+  })
   const refreshPanel = bindSeating({
     state: () => s,
     act,
@@ -1579,7 +1697,13 @@ export async function start() {
       if (inspection && tab !== 'room' && tab !== 'people') fit()
       if (tab === 'people' && sofas.includes(s.selected) && s.sofa !== s.selected)
         useSeat(s, s.selected, 0)
-      if (['feng', 'vastu'].includes(tab)) setMode('2d')
+      if (tab === 'study') {
+        showLines = true
+        if (s.people.length && !s.people.some((v) => v.sofa === s.sofa && v.seat === s.seat))
+          useSeat(s, s.people[0].sofa, s.people[0].seat)
+        if (mode === 'seat') setMode('2d')
+        else sync()
+      } else if (['feng', 'vastu'].includes(tab)) setMode('2d')
       else if (tab === 'sound') {
         showLines = false
         if (s.audio === 'off') act(() => (s.audio = 'bar'))
@@ -1613,6 +1737,7 @@ export async function start() {
   $('hide2').onclick = () => togglePiece(s.selected)
   $('preset').onchange = (e) => {
     if (!e.target.value) return
+    if (Object.hasOwn(groupExamples, e.target.value)) return loadGroup(e.target.value)
     act(() => {
       let before = s
       s = preset(e.target.value)
@@ -1624,6 +1749,7 @@ export async function start() {
     canvas.focus({ preventScroll: true })
   }
   $('reset').onclick = () => {
+    if (Object.hasOwn(groupExamples, s.preset)) return loadGroup(s.preset)
     tab = 'setup'
     act(() => (s = preset(s.preset)))
     fit()
@@ -1725,6 +1851,12 @@ export async function start() {
   $('redo').onclick = () => history(redo, undo)
   $('lines').onclick = () => {
     showLines = !showLines
+    if (showLines && ['setup', 'people'].includes(tab)) {
+      tab = 'study'
+      $('scroll').scrollTop = 0
+      sync()
+      return
+    }
     updateFields()
     schedule()
   }
@@ -1792,14 +1924,7 @@ export async function start() {
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
   function intersect(e, y = 0) {
     plane.constant = -y
-    let rect = canvas.getBoundingClientRect()
-    ray.setFromCamera(
-      new T.Vector2(
-        ((e.clientX - rect.left) * 2) / width - 1,
-        1 - ((e.clientY - rect.top) * 2) / height,
-      ),
-      cam,
-    )
+    ray.setFromCamera(pointerNDC(e, canvas.getBoundingClientRect()), cam)
     return ray.ray.intersectPlane(plane, new T.Vector3())
   }
   const turnPlane = (o) => (mode === '2d' ? 0 : o.y + o.h / 2)
@@ -1852,10 +1977,17 @@ export async function start() {
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (drag || e.button !== 0 || inspection) return
+      if (drag || inspection || (e.button !== 0 && e.button !== 2)) return
+      const secondary = e.button === 2 || (e.ctrlKey && e.pointerType === 'mouse')
+      if (secondary && mode === '3d') return
       canvas.focus({ preventScroll: true })
       const q = intersect(e)
-      if (mode === 'seat') drag = { sideAngle, pitch }
+      if (mode === 'seat')
+        drag = {
+          look: startLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, sideAngle, pitch),
+          secondary,
+        }
+      else if (secondary) drag = { pan: [...pan] }
       else {
         if (!q) return
         let hits = ray.intersectObjects(
@@ -1876,7 +2008,25 @@ export async function start() {
             break
           }
         }
-        if (mode === '2d' && distance([q.x, q.z], tv()) < 0.085) k = 'tv'
+        if (mode === '2d' && distance([q.x, q.z], tv()) < 0.085) {
+          k = 'tv'
+          actor = undefined
+        }
+        // The overlay is transparent to pointer capture. Start the same drag on a pin as on its chair.
+        const hitPin = all('#guides .eyePin')
+          .reverse()
+          .find((pin) => {
+            const box = pin.getBoundingClientRect()
+            return (
+              Math.hypot(e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2) <=
+              Math.max(box.width / 2, e.pointerType === 'touch' ? 16 : 12)
+            )
+          })
+        if (hitPin) {
+          actor = viewData.rows[+hitPin.dataset.eye - 1]
+          k = actor.sofa
+          tab = 'study'
+        }
         if (!k) {
           if (mode !== '2d') return
           drag = { pan: [...pan] }
@@ -1884,9 +2034,13 @@ export async function start() {
           s.selected = k
           if (actor) {
             useSeat(s, k, actor.seat)
-            tab = 'people'
+            if (tab !== 'study') tab = 'people'
             $('scroll').scrollTop = 0
           } else if (tab === 'people' && sofas.includes(k)) useSeat(s, k, 0)
+          else if (tab === 'study' && sofas.includes(k) && s.sofa !== k) {
+            const onSeat = s.people.find((v) => v.sofa === k)
+            if (!s.people.length || onSeat) useSeat(s, k, onSeat?.seat ?? 0)
+          }
           const o = P(k)
           drag = { before: clone(s), offset: [o.x - q.x, o.z - q.z] }
           sync()
@@ -1907,15 +2061,17 @@ export async function start() {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
     if (drag.pan) {
-      const step = (top.top - top.bottom) / height
+      const box = canvas.getBoundingClientRect()
+      const step = (top.top - top.bottom) / box.height
       pan = [
-        clamp(drag.pan[0] - dx * step, -W / 2, W / 2),
+        clamp(drag.pan[0] - (dx * (top.right - top.left)) / box.width, -W / 2, W / 2),
         clamp(drag.pan[1] - dy * step, -D / 2, D / 2),
       ]
       resize()
-    } else if (mode === 'seat') {
-      sideAngle = drag.sideAngle + dx * 0.004
-      pitch = clamp(drag.pitch + dy * 0.004, -1.25, 1.25)
+    } else if (drag.look) {
+      const look = dragLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, drag.look)
+      sideAngle = look.yaw
+      pitch = look.pitch
       schedule()
     } else if (Math.hypot(dx, dy) > 2) {
       const q = intersect(e)
@@ -1925,12 +2081,21 @@ export async function start() {
       }
     }
   }
+  function tourTVBlocking(d) {
+    if (tour && !showTV) return false
+    const tvHit = ray.intersectObjects(
+      Object.values(sets).filter((o) => o.visible),
+      true,
+    )[0]
+    return tvHit && tvHit.distance < d
+  }
   function release(e) {
     if (!drag || drag.id !== e.pointerId) return
     if (
       mode === 'seat' &&
       e.type === 'pointerup' &&
       browse &&
+      !drag.secondary &&
       objects.bookshelf.visible &&
       Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5
     ) {
@@ -1943,7 +2108,7 @@ export async function start() {
         cam,
       )
       const hit = ray.intersectObject(objects.bookshelf, true)[0]
-      if (hit) browse(hit.object.userData.slot)
+      if (hit && !tourTVBlocking(hit.distance)) browse(hit.object.userData.slot)
     }
     if (drag.before) {
       record(drag.before)
@@ -2055,6 +2220,21 @@ export async function start() {
     useSeat(s, s.selected, 0)
   }
   if (initial === 'people') tab = 'people'
+  if (
+    initial === 'sightlines' ||
+    initial === 'views' ||
+    (!initial && Object.hasOwn(groupExamples, s.preset))
+  ) {
+    tab = 'study'
+    mode = query.get('camera') === '3d' ? '3d' : '2d'
+    showLines = true
+    const visitor = s.people[Number(query.get('viewer')) - 1]
+    if (visitor) {
+      useSeat(s, visitor.sofa, visitor.seat)
+      s.selected = s.sofa
+      if (query.get('camera') === 'seat') mode = 'seat'
+    }
+  }
   controls.enabled = mode === '3d'
   fit()
   sync()

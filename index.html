@@ -85,6 +85,9 @@
           ><i data-lucide="panels-top-left"></i
           ><select id="preset" aria-label="Room layout">
             <option value="lounge">Across the room</option>
+            <option value="audience">Eight viewers · 65″ U-shape</option>
+            <option value="staggered">Eight viewers · 65″ rows</option>
+            <option value="arc">Eight viewers · 77″ arc</option>
             <option value="night">Movie night</option>
             <option value="bookcase">Bookcase wall</option>
             <option value="cinema">Cinema wall</option>
@@ -153,9 +156,11 @@
         <button data-tab="setup"><i data-lucide="monitor"></i>TV</button
         ><button data-tab="room"><i data-lucide="armchair"></i>Room</button
         ><button data-tab="people"><i data-lucide="users"></i>People</button
+        ><button data-tab="study" aria-label="Seat check">Views</button
         ><button data-tab="sound"><i data-lucide="audio-lines"></i>Sound</button>
       </div>
       <div id="scroll">
+        <div id="sightStudy" hidden></div>
         <div id="setup">
           <div class="row">
             <h2>Screen size</h2>
@@ -165,6 +170,7 @@
             <button data-size="55">55″<span id="angle55"></span></button
             ><button data-size="65">65″<span id="angle65"></span></button>
           </div>
+          <button id="openStudy"></button>
           <div class="row note">
             <a id="spec" rel="noreferrer" target="_blank">Samsung S90F ↗</a><span id="physical"></span>
           </div>
@@ -181,6 +187,8 @@
             ><select id="consoleWidth">
               <option value="1.3">130 cm</option>
               <option value="1.6">160 cm</option>
+              <option value="1.9">190 cm</option>
+              <option value="2.2">220 cm</option>
             </select>
           </div>
           <div id="wallFit" hidden role="status">
@@ -275,6 +283,9 @@
           </div>
         </div>
         <div id="people" hidden>
+          <div class="row">
+            <button id="groupStudy">Seat eight</button><button id="quickStudy">Check sightlines</button>
+          </div>
           <div class="row">
             <h2>People</h2>
             <button class="quiet" id="movieNight">Seat two adults</button>
@@ -470,8 +481,8 @@
             openings are approximate.
           </p>
           <p>
-            Start at eye level and adjust the height for your seat. The 55″ and 65″ options reference the
-            Samsung S90F. Other sizes are approximate 16∶9 panels.
+            Start at eye level and adjust the height for your seat. The ten sizes reference Samsung NZ
+            specifications for the linked models. The stand shapes are illustrative.
           </p>
           <p>
             Sofa view starts at the selected sofa. Compare outlines the other panel size. Move with WASD,

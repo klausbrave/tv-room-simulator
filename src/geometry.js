@@ -4,7 +4,14 @@ import samsung from './screens.json' with { type: 'json' }
 export const sizes = [42, 48, 50, 55, 65, 75, 77, 83, 85, 98]
 export function panel(n) {
   const unit = (n * 0.0254) / Math.hypot(16, 9)
-  return samsung[n] || { w: 16 * unit + 0.012, h: 9 * unit + 0.015, model: '16:9 estimate' }
+  const ref = samsung[n] || {
+    w: 16 * unit + 0.012,
+    h: 9 * unit + 0.015,
+    lift: 0.065,
+    model: '16:9 estimate',
+  }
+  // Manufacturer dimensions include the bezel. The model allows about six millimetres on each side.
+  return { ...ref, diagonal: n, active: ref.w - 0.012 }
 }
 export function stereo(tv, span, forward, W, D) {
   return [-1, 1].map((sign) => {

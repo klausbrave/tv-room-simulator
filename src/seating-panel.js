@@ -4,12 +4,14 @@ import {
   occupant,
   profiles,
   placeName,
-  places,
+  chairPlaces,
+  seatOffset,
   addViewer,
   moveViewer,
   placeFurniture,
   useSeat,
   setEye,
+  seatedEye,
 } from './seats.js'
 import { clamp, constrain, sight } from './study.mjs'
 const $ = (id) => document.getElementById(id)
@@ -125,9 +127,11 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     const single = seatCount(s.points[s.sofa]) === 1
     $('places').hidden = $('seating').querySelector('.seg').hidden = single
     for (const b of all('[data-seat]'))
+      b.hidden = !chairPlaces(s.points[s.sofa]).includes(+b.dataset.seat)
+    for (const b of all('[data-seat]'))
       b.classList.toggle('occupied', !!occupant(s, s.sofa, +b.dataset.seat))
     const positions = ids.flatMap((id) =>
-      (seatCount(s.points[id]) === 1 ? [0] : places)
+      chairPlaces(s.points[id])
         .filter((i) => !occupant(s, id, i))
         .map((i) => [id, i]),
     )
@@ -164,7 +168,12 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     }
     const rows = s.people.map((p) => {
       const sofa = s.points[p.sofa]
-      const m = sight({ ...s, offset: p.seat * sofa.w * 0.23 }, sofa, s.points.tv, screen())
+      const m = sight(
+        { ...s, offset: seatOffset(sofa, p.seat), eye: seatedEye(p, sofa) },
+        sofa,
+        s.points.tv,
+        screen(),
+      )
       return [
         p.sofa,
         p.seat,

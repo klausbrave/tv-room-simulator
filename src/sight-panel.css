@@ -1,0 +1,341 @@
+#tabs {
+  gap: 2px;
+  padding: 0 11px;
+}
+#tabs button {
+  font-size: 13px;
+  gap: 5px;
+  min-width: 0;
+}
+#tabs button[data-tab='study'] {
+  font-weight: 750;
+}
+#openStudy {
+  display: flex;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12px;
+  margin: 10px 0 0;
+  background: #f6f8fc;
+}
+#openStudy:before,
+.legendSeats span:before,
+.statusDot:before {
+  content: '';
+  background: var(--status);
+  display: inline-block;
+  vertical-align: 1px;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+#guides .eyePin {
+  pointer-events: none;
+}
+#viewProfile svg {
+  width: 100%;
+  display: block;
+  margin: 10px 0 15px;
+  background: #f5f7fa;
+  border-radius: 9px;
+  font:
+    11px 'Manrope Variable',
+    system-ui;
+  fill: #374557;
+}
+.idealLabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: #203048;
+}
+#heightGuide {
+  margin: 6px 0 17px;
+}
+#layoutChoices {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+#layoutChoices button {
+  flex: 1;
+  min-height: 30px;
+  border: 1px solid #dfe4ee;
+  border-radius: 7px;
+  font-size: 11px;
+  padding: 5px;
+}
+#layoutChoices button[aria-pressed='true'] {
+  background: #eaf0ff;
+  color: #2749ac;
+  border-color: #9eb5f1;
+}
+#guides .eyePin:hover circle:last-of-type,
+#guides .eyePin:focus-visible circle:last-of-type {
+  stroke: #10253a;
+  stroke-width: 3;
+}
+#guides .eyePin text {
+  user-select: none;
+}
+.study-head,
+.audience-top,
+.zoneGuide,
+.zoneLabel,
+.legendSeats,
+.seatActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#sightStudy h2 {
+  margin: 0;
+}
+#sightStudy button,
+#groupStudy,
+#quickStudy {
+  min-height: 30px;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+#studySize {
+  font-size: 14px;
+  font-weight: 750;
+  height: 32px;
+}
+#audienceSummary {
+  font-size: 18px;
+  font-weight: 740;
+  letter-spacing: -0.5px;
+}
+.audience-top {
+  margin: 13px 0 16px;
+}
+#changeCount,
+#applyGroup,
+#improve,
+#eyesView {
+  background: #eaf0ff;
+  color: #2749ac;
+  border: 1px solid transparent;
+}
+.zoneGuide,
+.zoneLabel,
+.legendSeats,
+.groupInfo {
+  font-size: 11.5px;
+  color: #53637a;
+}
+.zoneGuide b {
+  color: #223047;
+  font-size: 13px;
+}
+.zoneBar {
+  position: relative;
+  height: 8px;
+  background: linear-gradient(
+    90deg,
+    #efbfac,
+    #f8dfaf 30%,
+    #7bcead 30%,
+    #7bcead 70%,
+    #f8dfaf 70%,
+    #efbfac
+  );
+  border-radius: 10px;
+  margin: 10px 0 7px;
+}
+#rangeTick {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #47587070;
+}
+.zoneLabel strong {
+  color: #09674e;
+}
+.groupInfo {
+  margin: 14px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e4e7eb;
+}
+.legendSeats {
+  justify-content: flex-start;
+  gap: 15px;
+  margin: 0 0 9px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #374557;
+}
+.legendSeats span:before {
+  margin-right: 5px;
+  --status: #087557;
+}
+.legendSeats span:nth-child(2):before {
+  --status: #ad5806;
+}
+.legendSeats span:nth-child(3):before {
+  --status: #bc3347;
+}
+#seatMap {
+  display: grid;
+  gap: 2px;
+}
+#seatMap button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  text-align: left;
+  align-items: center;
+  padding: 5px 6px;
+  min-height: 32px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 630;
+}
+#seatMap button:hover {
+  background: #f3f5f7;
+}
+#seatMap button[aria-pressed='true'] {
+  background: #f0f4fc;
+  border-color: #b8c8ec;
+}
+#seatMap button > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seatnum {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: white;
+  font-size: 11px;
+  background: var(--status);
+  border-radius: 50%;
+}
+#seatMap button b {
+  font-size: 11px;
+  color: var(--status);
+}
+#focusCard {
+  margin: 12px 0 20px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f7fa;
+  border-left: 3px solid var(--status);
+  font-size: 13px;
+}
+#anglesRow,
+#heightGuide {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  font-size: 11px;
+  color: #53637a;
+  gap: 4px;
+  margin: 12px 0;
+}
+#anglesRow b,
+#heightGuide strong {
+  display: block;
+  font-size: 15px;
+  color: #192238;
+  margin-top: 2px;
+}
+#anglesRow b.warn {
+  color: #ad4903;
+}
+#sightStudy p {
+  margin: 10px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #3d4c62;
+}
+#coveredView {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #384657;
+}
+#coveredView strong {
+  color: #8c1e3e;
+  font-size: 12px;
+}
+#coveredView svg {
+  width: 78px;
+  border: 2px solid #2c394e;
+  border-radius: 3px;
+  shape-rendering: crispEdges;
+}
+#improveNote:not(:empty) {
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.seatActions button {
+  flex: auto;
+  white-space: normal;
+}
+#heightGuide {
+  grid-template-columns: repeat(3, 1fr);
+}
+.mountCard .seg {
+  margin-top: 11px;
+}
+.mountCard .study-head {
+  font-size: 13px;
+}
+#sightStudy input[type='range'] {
+  margin: 6px 0 13px;
+  width: 100%;
+}
+#sightStudy small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+#groupReset {
+  width: 100%;
+  margin-top: 15px;
+}
+#studyNotes {
+  margin-top: 12px;
+}
+#groupStudy {
+  background: #2747c5;
+  color: white;
+}
+@media (max-width: 1380px) {
+  #tabs svg {
+    display: none;
+  }
+  #tabs {
+    gap: 1px;
+  }
+  #tabs button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 420px) {
+  #tabs {
+    padding: 0 6px;
+  }
+  #tabs button {
+    min-height: 43px;
+  }
+  #seatMap button {
+    font-size: 11px;
+  }
+}

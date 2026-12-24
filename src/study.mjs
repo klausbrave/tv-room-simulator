@@ -48,7 +48,7 @@ export function sight(s, p, tv, spec) {
   const pitch = (h) => Math.atan2(h, flat) * deg
   const angle = (x, y) =>
     Math.acos(clamp(dot(x, y) / Math.max(0.000001, Math.hypot(...x) * Math.hypot(...y)), -1, 1)) * deg
-  const half = (spec.w - 0.012) / 2
+  const half = (spec.active ?? spec.w - 0.012) / 2
   return {
     eye,
     target,

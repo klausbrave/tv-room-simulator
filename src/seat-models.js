@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { furniture, cushionHeight, seatedEye } from './seats.js'
+import { furniture, cushionHeight, seatedEye, seatOffset } from './seats.js'
 import { local, rad } from './study.mjs'
 
 const plain = (color, roughness = 0.86) => new T.MeshStandardMaterial({ color, roughness })
@@ -244,17 +244,17 @@ function wingback(base, top, leaf) {
         mesh(top, new T.SphereGeometry(0.014, 12, 8), trim, x, y, y > 0.8 ? -0.157 : -0.119)
       }
 }
-function sofa(base, top) {
+function sofa(base, top, two = false) {
   const fabric = weave('#d0b99b'),
     edge = plain(0x997855)
   feet(base, 1.85, 0.735)
   soft(base, fabric, 2.015, 0.205, 0.875, 0, 0.215, 0, 0.044)
   soft(top, fabric, 1.98, 0.639, 0.163, 0, 0.532, -0.366, 0.052)
   for (const side of [-1, 1]) soft(top, fabric, 0.18, 0.429, 0.883, side * 0.928, 0.425, 0, 0.068)
-  for (const x of [-0.547, 0, 0.547]) {
-    soft(base, fabric, 0.552, 0.166, 0.69, x, 0.367, 0.109, 0.052)
+  for (const x of two ? [-0.41, 0.41] : [-0.547, 0, 0.547]) {
+    soft(base, fabric, two ? 0.815 : 0.552, 0.166, 0.69, x, 0.367, 0.109, 0.052)
     welt(base, edge, 0.544, 0.678, 0.416, 0.109)
-    soft(top, fabric, 0.568, 0.508, 0.219, x, 0.626, -0.247, 0.072).rotation.x = -0.18
+    soft(top, fabric, two ? 0.826 : 0.568, 0.508, 0.219, x, 0.626, -0.247, 0.072).rotation.x = -0.18
   }
 }
 export function seatModel(kind) {
@@ -263,7 +263,7 @@ export function seatModel(kind) {
       base = new T.Group(),
       top = new T.Group()
     g.add(base, top)
-    if (kind === 'couch') sofa(base, top)
+    if (kind === 'couch' || kind === 'love') sofa(base, top, kind === 'love')
     else wingback(base, top, kind === 'leaf')
     const box = new T.Box3().setFromObject(g, true)
     const { x, y, z } = box.getSize(new T.Vector3())
@@ -287,7 +287,8 @@ const skin = plain(0xbebfbe),
   shirt = plain(0x939ca3),
   trousers = plain(0x626e7b),
   shoe = plain(0x444e55)
-const unitBox = new RoundedBoxGeometry(1, 1, 1, 3, 0.19)
+const unitBox = new RoundedBoxGeometry(1, 1, 1, 4, 0.32)
+const unitOval = new T.SphereGeometry(1, 24, 18)
 function block(g, mat, size, xyz) {
   const m = mesh(g, unitBox, mat, ...xyz)
   m.scale.set(...size)
@@ -319,7 +320,11 @@ function figure(viewer, p) {
     [0, shoulder - depth - 0.02, -0.085],
   ).rotation.x = -0.09
   block(g, skin, [0.102 * h, 0.125 * h, 0.105 * h], [0, eye - 0.134 * h, -0.09])
-  block(g, skin, [0.161 * h, 0.216 * h, 0.187 * h], [0, eye - 0.024 * h, -0.09]).rotation.x = 0.04
+  const head = mesh(g, unitOval, skin, 0, eye - 0.024 * h, -0.09)
+  head.scale.set(0.081 * h, 0.108 * h, 0.094 * h)
+  head.rotation.x = 0.04
+  const shoulders = mesh(g, unitOval, shirt, 0, shoulder - 0.036 * h, -0.096)
+  shoulders.scale.set(0.216 * width, 0.078 * h, 0.101 * h)
   for (const side of [-1, 1]) {
     const x = side * 0.1 * width
     limb(g, trousers, 0.139 * width, 0.149 * h, [x, 0.074 * h, -0.03], [x * 1.13, knee, kneeZ])
@@ -344,7 +349,7 @@ export function viewerModels(scene) {
   const discard = (actor) => {
     scene.remove(actor)
     actor.traverse((x) => {
-      if (x.isMesh) x.geometry.dispose()
+      if (x.isMesh && x.geometry !== unitBox && x.geometry !== unitOval) x.geometry.dispose()
     })
   }
   return (state, fromSeat) => {
@@ -363,7 +368,7 @@ export function viewerModels(scene) {
         actors.set(id, actor)
         scene.add(actor)
       }
-      const [x, z] = local(chair, chair.w * 0.23 * seat, 0)
+      const [x, z] = local(chair, seatOffset(chair, seat), 0)
       actor.position.set(x, cushionHeight(sofa, chair) + chair.y, z)
       actor.rotation.y = chair.a * rad
       used.add(id)
