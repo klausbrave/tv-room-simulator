@@ -27,7 +27,7 @@ export function idealHeight(eyes, panel) {
   return { centre, edge: centre - panel.h / 2, stand: centre - panel.h / 2 - panel.lift }
 }
 
-// All three references seat the same people on the same furniture. Coordinates
+// All references seat the same people on the same furniture. Coordinates
 // are x, z in metres and yaw in degrees, in the order used by the sample room.
 export const groupExamples = {
   audience: {
@@ -66,6 +66,11 @@ export const groupExamples = {
       [4.23, 3.21, 191],
     ],
   },
+}
+// Preserve the viewer numbers when comparing seat 8 in the chair and on the loveseat.
+groupExamples.clear = {
+  ...groupExamples.arc,
+  layout: groupExamples.arc.layout.map((position, i) => (i === 2 ? [3.91, 1.91, 196] : position)),
 }
 export function groupLayout(s, count = 8, name = 'audience') {
   const p = s.points
@@ -110,7 +115,7 @@ export function groupLayout(s, count = 8, name = 'audience') {
   const list = chairs.flatMap((sofa) => chairPlaces(p[sofa]).map((seat) => ({ sofa, seat })))
   // Leave the outer place on the second two-seat sofa free for the eight-person study.
   const last = list.splice(6, 1)[0]
-  list.push(last)
+  list.splice(name === 'clear' ? 7 : 8, 0, last)
   const heights = [165, 180, 171, 158, 177, 174, 182, 162, 169]
   s.people = list
     .slice(0, count)

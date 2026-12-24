@@ -1542,15 +1542,20 @@ export async function start() {
   $('tourBooks').onclick = () => $('books').click()
   $('walkIn').hidden = !demo
   $('walkIn').onclick = () => visit('interior')
-  function loadGroup(name = 'audience') {
+  function loadGroup(name = 'audience', viewer = 0, camera = '2d') {
     tab = 'study'
     showLines = true
     $('scroll').scrollTop = 0
     act(() => {
       s = preset(name)
+      const person = s.people[viewer - 1]
+      if (person) {
+        useSeat(s, person.sofa, person.seat)
+        s.selected = s.sofa
+      }
     })
     fit()
-    setMode('2d')
+    setMode(camera)
   }
   const refreshStudy = viewingPanel({
     state: () => s,

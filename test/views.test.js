@@ -67,13 +67,19 @@ test('All sample plans have three sofas, two chairs and nine non-overlapping pla
     }
     const spec = panel(s.size),
       a = analyse(s, spec)
-    assert.equal(a.good, { audience: 3, staggered: 4, arc: 5 }[name])
+    assert.equal(a.good, { audience: 3, staggered: 4, arc: 5, clear: 5 }[name])
     assert.equal(a.rows.length, 8)
     assert.ok(a.rows.every((r) => !r.block.centre && r.block.total === 153))
     assert.deepEqual(
       a.rows.filter((r) => r.block.covered).map((r) => r.number),
-      { audience: [], staggered: [5], arc: [8] }[name],
+      { audience: [], staggered: [5], arc: [8], clear: [] }[name],
     )
+    if (name === 'clear') {
+      assert.equal(a.rows[7].sofa, 'added_1')
+      assert.equal(a.rows[7].person.height, 162)
+      assert.equal(a.rows[7].reason, 'Side angle')
+      assert.ok(a.rows.every((r) => r.grade < 2))
+    }
     if (name === 'arc') assert.equal(a.rows[7].block.blocker, 'Seat 6')
     near(a.heights.centre, 1.185)
     assert.ok(Math.abs(s.centre - a.heights.centre) < 0.005)

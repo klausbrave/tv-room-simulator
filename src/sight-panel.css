@@ -55,6 +55,22 @@
 #heightGuide {
   margin: 6px 0 17px;
 }
+#chairCompare {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #4a576a;
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 10px 0;
+}
+#chairCompare button {
+  font-weight: 700;
+  flex: none;
+  font-size: 11px;
+  background: #e2f4eb;
+  color: #095941;
+}
 #layoutChoices {
   display: flex;
   gap: 4px;

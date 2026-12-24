@@ -194,6 +194,7 @@ export function viewingPanel({
     <button data-group="staggered" title="Reset to two staggered rows">65″ rows</button>
     <button data-group="arc" title="Reset to a wider seating arc">77″ arc</button>
    </div>
+  <div id="chairCompare"><button id="compareChair"></button><span id="chairCaption"></span></div>
   <div class="audience-top"><span id="audienceSummary"></span><button id="changeCount"></button></div>
   <div class="zoneGuide"><b id="targetRange"></b><span id="zoneAngle">30° – 40°</span></div>
   <div class="zoneBar"><i id="rangeTick"></i></div>
@@ -260,6 +261,10 @@ export function viewingPanel({
   const choices = panel.querySelectorAll('[data-group]')
   for (const b of choices) b.onclick = () => loadGroup(b.dataset.group)
   $('groupStudy').hidden = !sample
+  $('compareChair').onclick = () => {
+    const name = state().preset === 'clear' ? 'arc' : 'clear'
+    loadGroup(name, 8, mode)
+  }
   $('openStudy').onclick = () => showTab('study')
   $('quickStudy').onclick = () => showTab('study')
   $('changeCount').onclick = () => {
@@ -352,8 +357,20 @@ export function viewingPanel({
     for (const b of choices)
       b.setAttribute(
         'aria-pressed',
-        String(s.preset === b.dataset.group && +b.textContent.slice(0, 2) === s.size),
+        String(
+          (s.preset === 'clear' ? 'arc' : s.preset) === b.dataset.group &&
+            +b.textContent.slice(0, 2) === s.size,
+        ),
       )
+    const clear = s.preset === 'clear'
+    $('chairCompare').hidden = !sample || !(clear || s.preset === 'arc')
+    fill('compareChair', clear ? 'Compare rear chair' : 'Try spare seat')
+    fill(
+      'chairCaption',
+      clear
+        ? 'Load the 77″ arc with viewer 8 in the wingback.'
+        : 'Load the 77″ arc with viewer 8 on the loveseat, 5 cm farther back.',
+    )
     fill('audienceSummary', good + ' of ' + rows.length + ' in range')
     fill(
       'changeCount',
