@@ -1,0 +1,459 @@
+#library {
+  --ink: #282520;
+  --page: #faf9f4;
+  --muted: #756f62;
+  --line: #dedbd0;
+  --forest: #294934;
+  isolation: isolate;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: var(--page);
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+#library::backdrop {
+  background: #eeeae0;
+}
+.folio {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 74px minmax(0, 1fr);
+}
+#library button {
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#library button:not(:disabled):hover {
+  background: #e8e7db;
+}
+#library small {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 780;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.folio-head,
+.folio-name,
+#levels,
+.turnPages,
+.indexTitle,
+.searchBar {
+  display: flex;
+  align-items: center;
+}
+.folio-head {
+  padding: 0 2.1vw;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.folio-name {
+  font:
+    normal 29px/1 Georgia,
+    serif;
+  letter-spacing: -1.3px;
+  gap: 12px;
+}
+.folio-name svg {
+  color: var(--forest);
+}
+#levels {
+  gap: 6px;
+}
+#levels small {
+  margin-right: 8px;
+}
+#levels button {
+  min-width: 36px;
+  min-height: 34px;
+  border-color: transparent;
+  font-size: 13px;
+}
+#library #levels button[aria-pressed='true'],
+#library #putBack {
+  background: var(--forest);
+  color: #fff;
+}
+#library #leaveBooks {
+  border: none;
+  gap: 14px;
+}
+#leaveBooks b {
+  font: normal 28px/1 Arial;
+}
+.bookwork {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(338px, 31vw, 516px);
+}
+.bindingView {
+  background: linear-gradient(115deg, #d9d3c8, #ede8dd 64%, #d9d1c3);
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+#library3d {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  height: 100%;
+  width: 100%;
+  outline: none;
+}
+#library3d:active {
+  cursor: grabbing;
+}
+.shelfCaption,
+#shelfNav {
+  position: absolute;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  background: #201c16dc;
+  color: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px #1c110b20;
+}
+.shelfCaption {
+  left: 50%;
+  padding: 12px 18px;
+  transform: translateX(-50%);
+  font-weight: 650;
+  pointer-events: none;
+  font-size: 13px;
+  width: max-content;
+  max-width: 76%;
+  text-align: center;
+  display: block;
+  line-height: 1.35;
+}
+#shelfNav {
+  right: 2.2%;
+  flex-direction: column;
+}
+#library #shelfNav button {
+  border: none;
+  font-size: 21px;
+  width: 38px;
+  height: 38px;
+}
+#library #shelfNav button:hover {
+  background: #fff3;
+}
+.folio-index {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  padding: 0 clamp(20px, 2.1vw, 42px);
+}
+.searchBar {
+  padding: 0 15px;
+  gap: 12px;
+  background: white;
+  border: 1px solid #d8d5cc;
+  border-radius: 8px;
+  margin: 26px 0;
+  min-height: 46px;
+}
+.searchBar:focus-within {
+  outline: 2px solid #889d89;
+}
+.searchBar svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: #777469;
+}
+.searchBar input {
+  cursor: text;
+  outline: none;
+  border: none;
+  font-weight: 520;
+  font-size: 14px;
+  flex: 1;
+  width: 100%;
+}
+.indexTitle {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+  margin-bottom: 6px;
+}
+.indexTitle strong {
+  font:
+    normal 24px/1 Georgia,
+    serif;
+  letter-spacing: -0.65px;
+}
+#listing {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#bookRows,
+#inHand {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: #d8d5cb transparent;
+}
+#library #bookRows button {
+  display: grid;
+  grid-template-columns: 28px 1fr 16px;
+  gap: 3px 8px;
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding: 12px 5px;
+  border: 0;
+  border-bottom: 1px solid #eae6db;
+  border-radius: 0;
+}
+#library #bookRows button.marked {
+  background: #e7e8db;
+}
+#bookRows button small {
+  grid-row: 1/3;
+  letter-spacing: 0.03em;
+  color: #868070;
+}
+#bookRows button span {
+  font-size: 14px;
+  font-weight: 740;
+  line-height: 1.36;
+}
+#bookRows button em {
+  font:
+    normal 12.5px/1.55 'Manrope Variable',
+    sans-serif;
+  grid-column: 2;
+  color: #746e63;
+}
+#bookRows button b {
+  grid-column: 3;
+  grid-row: 1/3;
+  opacity: 0.4;
+  font-size: 15px;
+}
+#bookRows button:hover b {
+  opacity: 1;
+}
+.turnPages {
+  gap: 8px;
+  margin-bottom: 30px;
+}
+#bookLoc {
+  margin-right: auto;
+}
+#library .turnPages button {
+  font: normal 18px/1 Arial;
+  width: 38px;
+}
+#bookTitle {
+  font:
+    normal clamp(31px, 3vw, 53px)/1.02 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  margin: 0 0 14px;
+}
+#authorLine {
+  font-size: 17px;
+  color: #534f44;
+  line-height: 1.35;
+}
+#bookNote:not(:empty) {
+  margin-top: 16px;
+  line-height: 1.65;
+}
+#library #putBack {
+  padding: 14px 20px;
+  width: 100%;
+  font-size: 14px;
+  margin: 28px 0;
+  border: none;
+}
+#library #putBack:hover {
+  background: #1a3224;
+}
+.references {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  line-height: 1.65;
+  font-size: 13px;
+  color: var(--muted);
+}
+.references p {
+  margin: 7px 0 14px;
+}
+.references a {
+  color: var(--forest);
+  margin-right: 13px;
+  display: inline-block;
+  padding: 8px 0;
+}
+#library #catalogArt {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+#library #catalogArt:disabled {
+  opacity: 0.72;
+}
+#books svg {
+  height: 17px;
+  width: 17px;
+}
+@media (max-width: 1100px) {
+  #books span {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .folio {
+    grid-template-rows: 86px minmax(0, 1fr);
+  }
+  .folio-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+    padding: 0 14px 5px;
+  }
+  .folio-name {
+    font-size: 22px;
+    gap: 7px;
+  }
+  .folio-name svg {
+    width: 21px;
+  }
+  #levels {
+    grid-column: 1/3;
+    grid-row: 2;
+    justify-content: center;
+    gap: 3px;
+  }
+  #levels button {
+    min-width: 34px;
+    padding: 2px 8px;
+    min-height: 30px;
+  }
+  #library #leaveBooks {
+    padding: 0;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .bookwork {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, min(48dvh, 78vw)) minmax(0, 1fr);
+  }
+  .folio-index {
+    border-left: 0;
+    padding: 0 16px;
+  }
+  #library #bookRows button {
+    padding: 9px 2px;
+  }
+  .searchBar {
+    margin: 12px 0;
+    min-height: 40px;
+  }
+  .searchBar input {
+    font-size: 16px;
+  }
+  .shelfCaption {
+    bottom: 8px;
+    font-size: 11px;
+    padding: 7px 11px;
+    max-width: 80%;
+  }
+  #shelfNav {
+    bottom: 8px;
+    right: 6px;
+  }
+  #library #shelfNav button {
+    width: 30px;
+    min-height: 30px;
+    height: 30px;
+  }
+  .turnPages {
+    margin: 0 0 9px;
+  }
+  .indexTitle {
+    padding-bottom: 9px;
+  }
+  .indexTitle strong {
+    font-size: 22px;
+  }
+  #bookTitle {
+    font-size: 27px;
+    margin-bottom: 6px;
+  }
+  #authorLine {
+    font-size: 14px;
+  }
+  #library #putBack {
+    margin: 13px 0;
+    padding: 11px;
+  }
+  .references {
+    padding-top: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 545px) {
+  .folio {
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+  .folio-head {
+    display: flex;
+    padding: 0 12px;
+  }
+  .folio-name {
+    font-size: 20px;
+  }
+  #levels {
+    gap: 1px;
+  }
+  #levels small,
+  #leaveBooks span {
+    display: none;
+  }
+  .bookwork {
+    grid-template-columns: minmax(0, 1fr) 36%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .searchBar {
+    min-height: 32px;
+    margin: 6px 0;
+  }
+  .turnPages {
+    margin: 3px 0;
+  }
+  #bookTitle {
+    font-size: 24px;
+  }
+}
+@media (max-width: 420px) {
+  #topbar .selectBox select {
+    max-width: 128px;
+  }
+  #stageOptions button,
+  #books {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}

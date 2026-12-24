@@ -24,12 +24,28 @@ import {
   AudioLines,
   RotateCcw,
 } from 'lucide'
-import { loadRoom, room, demo, pieces, sofas, dims, solids } from './room.js'
+import { loadRoom, room, demo, pieces, sofas as originalSeats, dims, solids } from './room.js'
+import { Users } from 'lucide'
+import {
+  furniture,
+  placeFurniture,
+  setEye,
+  removeFurniture,
+  seatIds,
+  useSeat,
+  occupant,
+  restoreSeating,
+  seatCount,
+} from './seats.js'
+import { seatModel, sizeModel, viewerModels } from './seat-models.js'
+import { bindSeating } from './seating-panel.js'
+import './seating.css'
 import { sizes, panel } from './geometry.js'
 import { soundScene, registerSpeakers, speakers, positionPair } from './sound.js'
 import { player } from './player.js'
 createIcons({
   icons: {
+    Users,
     Box,
     Scan,
     Sofa,
@@ -113,7 +129,9 @@ const defaults = {
   height: 1.06,
   base: 0.54,
   cabinet: 1.6,
-  sofa: sofas[0],
+  sofa: originalSeats[0],
+  people: [],
+  freeEye: 1.06,
   seat: 0,
   eye: 1.06,
   aisle: 0.65,
@@ -137,8 +155,20 @@ function write(k, val) {
     storeOK = false
   }
 }
+import { position, hasView, daylight } from './walkthrough.js'
+import './walkthrough.css'
 export async function start() {
+  let browse
   const query = new URLSearchParams(location.search)
+  const privateRoom =
+    demo &&
+    (document.querySelector('meta[name=collection]')?.content === 'local' ||
+      (import.meta.env.DEV && query.has('local')))
+  let tour = '',
+    previousMode = '3d',
+    showTV = false,
+    composite,
+    pendingLight
   const { W, D, H, openings } = dims,
     mid = [W / 2, D / 2]
   const [wallStart, wallEnd] = solids.front
@@ -153,6 +183,10 @@ export async function start() {
     orig.points[id] = { x, y, z, w, h, d, a, hide }
     if (!demo || !names[id]) names[id] = label
   }
+  if (privateRoom) {
+    orig.points.mat.z = 0.93
+    orig.points.medallion.z = 2.37
+  }
   registerSpeakers(model, objects, orig.points)
   if (!demo) {
     $('preset').innerHTML = '<option value="lounge">My room</option>'
@@ -160,9 +194,11 @@ export async function start() {
     for (const op of $('which').options)
       op.textContent = op.value.charAt(0).toUpperCase() + op.value.slice(1) + ' wall'
   }
-  $('sofa').replaceChildren(...sofas.map((k) => new Option(label(k), k)))
+  let sofas = [...originalSeats],
+    actors = [],
+    inspection = false
   $('allSizes').replaceChildren(...sizes.map((n) => new Option('All sizes · ' + n + '″', n)))
-  const keys = Object.keys(orig.points),
+  let keys = Object.keys(orig.points),
     other = keys.filter((k) => k !== 'tv')
   const P = (id) => s.points[id],
     tv = () => P('tv')
@@ -213,6 +249,14 @@ export async function start() {
       move('emerald', 2.94, 1.79, 270)
       move('coral', 1.39, 0.49, 0)
     }
+    if (name === 'night') {
+      placeFurniture(a, 'leaf', W, D)
+      a.people = [
+        { profile: 'mum', height: 165, sofa: 'emerald', seat: 1 },
+        { profile: 'dad', height: 180, sofa: 'emerald', seat: -1 },
+      ]
+      a.seat = 1
+    }
     return a
   }
   function validate(v) {
@@ -220,12 +264,11 @@ export async function start() {
       !v ||
       !sizes.includes(v.size) ||
       typeof v.wall !== 'boolean' ||
-      !sofas.includes(v.sofa) ||
-      !keys.includes(v.selected) ||
       !['left', 'back', 'front', 'right'].includes(v.side)
     )
       throw Error('Invalid layout')
     const a = clone(orig)
+    restoreSeating(a, v, originalSeats, W, D)
     for (const k of ['size', 'wall', 'side', 'sofa', 'selected']) a[k] = v[k]
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
@@ -239,13 +282,13 @@ export async function start() {
       ['base', 0.32, 0.86],
       ['seat', -1, 1],
       ['north', 0, 359],
-      ['eye', 0.7, 1.45],
+      ['eye', 0.7, 1.65],
       ['aisle', 0.45, 0.8],
     ]) {
       if (!Number.isFinite(v[k])) throw Error('Invalid measurement')
       a[k] = clamp(v[k], l, h)
     }
-    for (const k of keys) {
+    for (const k of Object.keys(a.points)) {
       const o = v.points[k],
         p = a.points[k]
       if (![o.x, o.z, o.a].every(Number.isFinite)) throw Error('Invalid placement')
@@ -253,6 +296,7 @@ export async function start() {
       if (k !== 'tv') constrain(p, W, D)
     }
     a.points[a.sofa].hide = false
+    a.people = a.people.filter((person) => !a.points[person.sofa].hide)
     return a
   }
   let s = preset('lounge')
@@ -334,7 +378,18 @@ export async function start() {
     },
   )
   function movementHint() {
+    if (tour) {
+      $('hint2').textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Drag to look around · Tap the bookcase to browse'
+        : 'Drag to look around  ·  WASD to walk  ·  Q / E for height  ·  Esc to exit'
+      return
+    }
     const away = mode === 'seat' && walk.lengthSq() > 0
+    if (inspection) {
+      $('fit').textContent = 'Fit'
+      $('hint2').textContent = 'Drag to orbit  ·  Scroll to zoom  ·  Esc to return'
+      return
+    }
     $('fit').textContent = away ? 'Back to seat' : 'Fit'
     $('hint2').textContent =
       mode === '2d'
@@ -383,8 +438,8 @@ export async function start() {
   const ctx = c.getContext('2d'),
     pixels = ctx.createImageData(512, 512)
   for (let i = 0; i < pixels.data.length; i += 4) {
-    let t = (Math.random() + Math.random() - 1) * 43
-    pixels.data.set([170 + t, 154 + t, 139 + t, 255], i)
+    const t = (Math.random() + Math.random() - 1) * (privateRoom ? 86 : 43)
+    pixels.data.set(privateRoom ? [162 + t, 148 + t, 136 + t, 255] : [170 + t, 154 + t, 139 + t, 255], i)
   }
   ctx.putImageData(pixels, 0, 0)
   const carpet = new T.CanvasTexture(c)
@@ -394,7 +449,13 @@ export async function start() {
   scene.traverse((o) => {
     if (!o.isMesh) return
     let m = o.material
-    if (m.name === 'Warm grey loop pile') m.map = carpet
+    if (m.name === 'Warm grey loop pile') {
+      m.map = carpet
+      if (privateRoom) {
+        m.bumpMap = carpet
+        m.bumpScale = 0.0025
+      }
+    }
     if (m.name.includes('• ivory plaster')) {
       m.map = null
       m.color.set('#ece6d9')
@@ -409,6 +470,18 @@ export async function start() {
   for (const [id, obj] of Object.entries(objects))
     if (id.startsWith('wall-')) obj.traverse((o) => (o.castShadow = false))
   ceiling.traverse((o) => (o.castShadow = false))
+  const outside = demo ? daylight(scene) : null
+  if (privateRoom) {
+    const { installInterior } = await import('./interior.js')
+    await installInterior(objects, model, dims)
+  }
+  const plinth = new T.Mesh(new T.PlaneGeometry(30, 30), new T.ShadowMaterial({ opacity: 0.18 }))
+  plinth.rotation.x = -Math.PI / 2
+  plinth.position.set(W / 2, -0.002, D / 2)
+  plinth.receiveShadow = true
+  plinth.visible = false
+  scene.add(plinth)
+  const peopleModels = viewerModels(scene)
   const sound = soundScene(scene, W, D),
     playing = player(sets, schedule)
   function align(wallChange = false) {
@@ -438,7 +511,43 @@ export async function start() {
       else t.z = s.side === 'back' ? 0.042 : D - 0.042
     } else constrain(t, W, D)
   }
+  let catalogKey
+  const additions = new Map()
+  function refreshSeats() {
+    const extra = Object.keys(s.points).filter((id) => s.points[id].kind)
+    const signature = JSON.stringify(extra.map((k) => [k, P(k).kind]))
+    if (signature !== catalogKey) {
+      catalogKey = signature
+      for (const [id, g] of additions) {
+        model.remove(g)
+        delete objects[id]
+        delete names[id]
+      }
+      additions.clear()
+      const counts = {}
+      for (const k of extra) {
+        const kind = P(k).kind,
+          group = seatModel(kind)
+        counts[kind] = (counts[kind] || 0) + 1
+        names[k] = furniture[kind].label + (counts[kind] > 1 ? ' ' + counts[kind] : '')
+        group.userData.move = k
+        additions.set(k, group)
+        objects[k] = group
+        model.add(group)
+      }
+      keys = Object.keys(s.points)
+      other = keys.filter((k) => k !== 'tv')
+      $('object').replaceChildren(...keys.map((k) => new Option(label(k), k)))
+    }
+    for (const [id, g] of additions) sizeModel(g, P(id))
+    sofas = seatIds(s, originalSeats)
+    if (!sofas.includes(s.sofa)) s.sofa = sofas[0]
+    useSeat(s, s.sofa, s.seat)
+    actors = peopleModels(s, mode === 'seat' && !tour)
+    if (inspection && (inspection !== s.selected || P(s.selected).hide || mode !== '3d')) fit()
+  }
   function sync() {
+    refreshSeats()
     align()
     for (const id of speakers) P(id).hide = s.audio !== 'pair'
     if (s.audio !== 'pair' && speakers.includes(s.selected)) s.selected = 'tv'
@@ -470,6 +579,7 @@ export async function start() {
     if (!raf) raf = requestAnimationFrame(render)
   }
   function fit() {
+    inspection = false
     resetWalk()
     planScale = 1
     pan = [0, 0]
@@ -481,6 +591,28 @@ export async function start() {
       .add(new T.Vector3(12.8 * Math.sin(yaw), 9.6, 12.8 * Math.cos(yaw)))
     controls.update()
     resize()
+  }
+  function inspect() {
+    if (inspection) {
+      fit()
+      sync()
+      return
+    }
+    if (mode !== '3d') setMode('3d')
+    inspection = s.selected
+    if (sofas.includes(inspection)) useSeat(s, inspection, s.sofa === inspection ? s.seat : 0)
+    const p = P(s.selected),
+      yaw = (p.a + 24) * rad
+    controls.target.set(p.x, p.y + p.h / 2, p.z)
+    orbit.position.copy(controls.target).add(new T.Vector3(8 * Math.sin(yaw), 3.9, 8 * Math.cos(yaw)))
+    orbit.zoom = clamp(
+      (orbit.top - orbit.bottom) / Math.max(p.h * 1.9, (p.w * 1.6 * height) / width, p.d * 1.65, 1.8),
+      1.25,
+      5,
+    )
+    controls.update()
+    resize()
+    sync()
   }
   let width, height
   function resize() {
@@ -516,8 +648,11 @@ export async function start() {
     const t = tv(),
       m = metrics
     if (mode === 'seat') {
-      seat.position.copy(V(m.eye, s.eye))
-      seat.lookAt(straight ? V(add(m.eye, vec(P(s.sofa).a)), s.eye) : V(m.target, s.centre))
+      if (tour) position(seat, tour)
+      else {
+        seat.position.copy(V(m.eye, s.eye))
+        seat.lookAt(straight ? V(add(m.eye, vec(P(s.sofa).a)), s.eye) : V(m.target, s.centre))
+      }
       seat.rotateY(sideAngle)
       seat.rotateX(pitch)
       seat.position.add(walk)
@@ -540,9 +675,43 @@ export async function start() {
     }
     ceiling.visible = mode === 'seat'
     scene.background = mode === 'seat' ? new T.Color(0xdbe6d7) : null
-    sun.intensity = mode === 'seat' ? 1.05 : 1.64
-    const wavesOn = sound.update(mode, performance.now())
-    renderer.render(scene, cam)
+    if (outside) outside.visible = mode === 'seat'
+    const inRoom = mode === 'seat' && privateRoom
+    if (inRoom) {
+      sun.position.set(7.3, 4.85, 4.5)
+      sun.target.position.set(1, 0.45, 2.5)
+    } else {
+      sun.position.set(7.1, 10, 1.5)
+      sun.target.position.set(W / 2, 0, D / 2)
+    }
+    sun.intensity = inRoom ? 1.38 : mode === 'seat' ? 1.05 : 1.64
+    fill.intensity = inRoom ? 1.08 : 1.52
+    renderer.toneMappingExposure = tour ? 1.07 : 0.97
+    const wavesOn = !inspection && sound.update(mode, performance.now())
+    if (inspection) {
+      // Temporarily isolate the piece. Restore the full scene before the next hit test.
+      const hidden = []
+      const hide = (g) => {
+        if (g.visible) {
+          hidden.push(g)
+          g.visible = false
+        }
+      }
+      for (const [id, g] of Object.entries(objects)) if (id !== inspection) hide(g)
+      for (const g of Object.values(sets)) if (inspection !== 'tv') hide(g)
+      for (const a of actors) if (a.userData.move !== inspection) hide(a)
+      for (const g of scene.children) if (g.userData.audioPreview) hide(g)
+      plinth.visible = true
+      renderer.render(scene, cam)
+      plinth.visible = false
+      for (const g of hidden) g.visible = true
+    } else if (tour) {
+      const removed = Object.values(sets).filter((g) => !showTV && g.visible)
+      for (const g of removed) g.visible = false
+      if (composite) composite(width, height)
+      else renderer.render(scene, cam)
+      for (const g of removed) g.visible = true
+    } else renderer.render(scene, cam)
     if (wavesOn || playing()) schedule()
     overlay()
   }
@@ -552,9 +721,9 @@ export async function start() {
     ink = '#242e43'
   function overlay() {
     const selected = P(s.selected)
-    grip.hidden = mode === 'seat' || selected.hide || (s.selected === 'tv' && s.wall)
+    grip.hidden = !!inspection || mode === 'seat' || selected.hide || (s.selected === 'tv' && s.wall)
     turnAngle.hidden = grip.hidden || !(drag?.turn || yawEditing || flashedItem === s.selected)
-    if (mode === 'seat' && (!versus || metrics.behind)) {
+    if (inspection || (mode === 'seat' && (!versus || metrics.behind))) {
       $('guides').innerHTML = ''
       return
     }
@@ -803,6 +972,7 @@ export async function start() {
     ray.far = d.length() - 0.012
     ray.set(start, d.normalize())
     const candidates = visible.filter((k) => k !== s.sofa && k !== 'tv').map((k) => objects[k])
+    candidates.push(...actors.filter((a) => a.userData.move !== s.sofa || a.userData.seat !== s.seat))
     if (includeTV) candidates.push(...Object.values(sets).filter((o) => o.visible))
     const hits = ray.intersectObjects(candidates, true)
     ray.far = Infinity
@@ -1099,6 +1269,9 @@ export async function start() {
     ])
       for (const b of all('[data-' + id + ']'))
         b.setAttribute('aria-pressed', String(b.dataset[id] === String(attr)))
+    refreshPanel()
+    $('people').hidden = tab !== 'people'
+    $('inspect').textContent = inspection ? 'Back to room' : 'Inspect'
     $('sofa').value = s.sofa
     $('object').value = s.selected
     $('which').value = s.side
@@ -1125,7 +1298,9 @@ export async function start() {
     $('tools2')
       .querySelectorAll('button:not(#fit)')
       .forEach((b) => (b.hidden = mode === 'seat'))
-    $('lines').hidden = mode === 'seat'
+    $('backRoom').hidden = !inspection
+    $('topbar').hidden = !!inspection
+    $('lines').hidden = !!inspection || mode === 'seat'
     $('lines').setAttribute('aria-pressed', String(showLines))
     $('spin').hidden = $('snap').hidden = mode === 'seat' || wall || o.hide
     $('snap').setAttribute('aria-pressed', String(snap))
@@ -1154,8 +1329,10 @@ export async function start() {
     $('yawVal').textContent = angleLabel(o)
     $('yawVal').classList.toggle('aligned', aligned(o))
     $('yaw').setAttribute('aria-valuetext', angleLabel(o))
-    $('hide2').hidden = s.selected === 'tv' || s.selected === s.sofa || speakers.includes(s.selected)
-    $('hide2').textContent = o.hide ? 'Show' : 'Hide'
+    $('hide2').hidden = s.selected === 'tv' || speakers.includes(s.selected)
+    $('hide2').disabled = sofas.length === 1 && s.selected === s.sofa
+    $('hide2').title = $('hide2').disabled ? 'Keep one viewing seat in the room' : ''
+    $('hide2').textContent = o.hide ? 'Restore' : 'Remove'
     $('rotation').hidden = $('turn').hidden = wall
     $('moves').hidden = !!o.hide
     $('xx').disabled = wall && ['left', 'right'].includes(s.side)
@@ -1169,15 +1346,20 @@ export async function start() {
     $('redo').disabled = !redo.length
     for (const b of all('[data-vis]')) {
       b.checked = !P(b.dataset.vis).hide
-      b.disabled = s.sofa === b.dataset.vis
+      b.disabled = sofas.length === 1 && s.sofa === b.dataset.vis
     }
   }
   function saveDraft() {
     write('draft', s)
     // A shared preset starts a study once. Refreshes after edits should restore the draft.
-    if (storeOK && (query.has('layout') || query.has('size')) && location.protocol !== 'file:') {
+    if (
+      storeOK &&
+      (query.has('layout') || query.has('size') || query.get('view') === 'chair') &&
+      location.protocol !== 'file:'
+    ) {
       query.delete('layout')
       query.delete('size')
+      if (query.get('view') === 'chair') query.delete('view')
       window.history.replaceState(null, '', location.pathname + '?' + query + location.hash)
     }
   }
@@ -1247,7 +1429,68 @@ export async function start() {
     resize()
     sync()
   }
-  $('object').replaceChildren(...keys.map((k) => new Option(label(k), k)))
+  function visit(spot) {
+    if (!tour) {
+      previousMode = mode
+      if (inspection) fit()
+      showTV = s.preset !== 'original'
+    }
+    tour = spot
+    if (!pendingLight && renderer.extensions.has('EXT_color_buffer_float')) {
+      pendingLight = import('./ambient.js')
+        .then(({ photographic }) => {
+          composite = photographic(renderer, scene, seat)
+          schedule()
+        })
+        .catch(() => {
+          pendingLight = null
+        })
+    }
+    $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
+    $('tourSpot').value = spot
+    $('tour').hidden = false
+    document.body.classList.add('touring')
+    versus = false
+    setMode('seat')
+    canvas.focus({ preventScroll: true })
+  }
+  function exitTour() {
+    tour = ''
+    document.body.classList.remove('touring')
+    $('tour').hidden = true
+    setMode(previousMode)
+    canvas.focus({ preventScroll: true })
+  }
+  $('tourExit').onclick = exitTour
+  $('tourTV').onclick = () => {
+    showTV = !showTV
+    $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
+    schedule()
+  }
+  $('tourSpot').onchange = (e) => visit(e.target.value)
+  $('tourBooks').onclick = () => $('books').click()
+  $('walkIn').hidden = !demo
+  $('walkIn').onclick = () => visit('interior')
+  const refreshPanel = bindSeating({
+    state: () => s,
+    act,
+    chairIds: () => sofas,
+    label,
+    focus: inspect,
+    screen: spec,
+    W,
+    D,
+    tab: (name) => document.querySelector('[data-tab="' + name + '"]').click(),
+    view(name) {
+      if (name === 'reset') {
+        resetWalk()
+        sync()
+      } else if (name === 'room') {
+        if (mode === 'seat') setMode('3d')
+        if (inspection) fit()
+      } else setMode(name)
+    },
+  })
   for (const k of other.filter((k) => !speakers.includes(k))) {
     const item = document.createElement('label'),
       box = document.createElement('input')
@@ -1256,7 +1499,13 @@ export async function start() {
     item.append(box, label(k))
     $('visibility').append(item)
   }
-  for (const b of all('[data-vis]')) b.onchange = () => act(() => (P(b.dataset.vis).hide = !b.checked))
+  function togglePiece(k) {
+    act(() => {
+      if (P(k).hide) P(k).hide = false
+      else removeFurniture(s, k, originalSeats)
+    })
+  }
+  for (const b of all('[data-vis]')) b.onchange = () => togglePiece(b.dataset.vis)
   for (const b of all('[data-mode]')) b.onclick = () => setMode(b.dataset.mode)
   function changeSize(n) {
     if (n === s.size) return
@@ -1327,6 +1576,9 @@ export async function start() {
     b.onclick = () => {
       tab = b.dataset.tab
       $('scroll').scrollTop = 0
+      if (inspection && tab !== 'room' && tab !== 'people') fit()
+      if (tab === 'people' && sofas.includes(s.selected) && s.sofa !== s.selected)
+        useSeat(s, s.selected, 0)
       if (['feng', 'vastu'].includes(tab)) setMode('2d')
       else if (tab === 'sound') {
         showLines = false
@@ -1338,8 +1590,7 @@ export async function start() {
   $('guidePlan').onclick = () => setMode('2d')
   $('sofa').onchange = () =>
     act(() => {
-      s.sofa = $('sofa').value
-      P(s.sofa).hide = false
+      useSeat(s, $('sofa').value, 0)
       s.selected = s.sofa
       resetWalk()
     })
@@ -1359,13 +1610,13 @@ export async function start() {
     s.selected = $('object').value
     sync()
   }
-  $('hide2').onclick = () => act(() => (P(s.selected).hide = !P(s.selected).hide))
+  $('hide2').onclick = () => togglePiece(s.selected)
   $('preset').onchange = (e) => {
     if (!e.target.value) return
     act(() => {
       let before = s
       s = preset(e.target.value)
-      for (const k of ['north', 'eye', 'aisle', 'size', 'base', 'height']) s[k] = before[k]
+      for (const k of ['north', 'freeEye', 'aisle', 'size', 'base', 'height']) s[k] = before[k]
     })
     if (tab === 'sound') tab = 'setup'
     fit()
@@ -1447,7 +1698,15 @@ export async function start() {
     confirmTurn()
   }
   for (const [id, fn] of Object.entries({
-    eye: (n) => (s.eye = n / 100),
+    eye: (n) => setEye(s, n / 100),
+    personEye: (n) => setEye(s, n / 100),
+    personHeight: (n) => {
+      const v = occupant(s)
+      if (v) {
+        v.height = n
+        delete v.eye
+      }
+    },
     north: (n) => (s.north = n),
     aisle: (n) => (s.aisle = n / 100),
     height2: (n) => (s[s.wall ? 'height' : 'base'] = n / 100),
@@ -1469,7 +1728,10 @@ export async function start() {
     updateFields()
     schedule()
   }
-  $('fit').onclick = fit
+  $('fit').onclick = $('backRoom').onclick = () => {
+    fit()
+    sync()
+  }
   function zoom(f) {
     if (mode === '2d') planScale = clamp(planScale * f, 0.72, 2.8)
     else orbit.zoom = clamp(orbit.zoom * f, 0.65, 5)
@@ -1488,6 +1750,11 @@ export async function start() {
     { passive: false },
   )
   window.onkeydown = (e) => {
+    if (tour) {
+      if (e.key === 'Escape') exitTour()
+      else if (e.key === 'Home') visit(tour)
+      return
+    }
     if ($('layouts').open || ['INPUT', 'SELECT'].includes(e.target.tagName)) return
     if (drag?.turn) {
       if (e.key === 'Escape') grip.releasePointerCapture(drag.id)
@@ -1498,9 +1765,15 @@ export async function start() {
       $(e.shiftKey ? 'redo' : 'undo').click()
       return
     }
+    if (inspection && e.key === 'Escape') {
+      fit()
+      sync()
+      return
+    }
     if (mode !== '2d' && e.key === 'Home') {
       e.preventDefault()
       fit()
+      sync()
       return
     }
     const shift = e.shiftKey ? 0.1 : 0.01
@@ -1579,7 +1852,7 @@ export async function start() {
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (drag || e.button !== 0) return
+      if (drag || e.button !== 0 || inspection) return
       canvas.focus({ preventScroll: true })
       const q = intersect(e)
       if (mode === 'seat') drag = { sideAngle, pitch }
@@ -1587,16 +1860,18 @@ export async function start() {
         if (!q) return
         let hits = ray.intersectObjects(
           [
+            ...actors.filter((a) => !inspection || a.userData.move === inspection),
             ...other.filter((k) => !P(k).hide && objects[k].visible).map((k) => objects[k]),
             ...Object.values(sets).filter((o) => o.visible),
           ],
           true,
         )
-        let k
+        let k, actor
         for (const hit of hits) {
           let obj = hit.object
           while (obj && !obj.userData.move) obj = obj.parent
           if (obj) {
+            if (obj.userData.person) actor = obj.userData
             k = obj.userData.move
             break
           }
@@ -1607,6 +1882,11 @@ export async function start() {
           drag = { pan: [...pan] }
         } else {
           s.selected = k
+          if (actor) {
+            useSeat(s, k, actor.seat)
+            tab = 'people'
+            $('scroll').scrollTop = 0
+          } else if (tab === 'people' && sofas.includes(k)) useSeat(s, k, 0)
           const o = P(k)
           drag = { before: clone(s), offset: [o.x - q.x, o.z - q.z] }
           sync()
@@ -1647,7 +1927,33 @@ export async function start() {
   }
   function release(e) {
     if (!drag || drag.id !== e.pointerId) return
-    if (drag.before) record(drag.before)
+    if (
+      mode === 'seat' &&
+      e.type === 'pointerup' &&
+      browse &&
+      objects.bookshelf.visible &&
+      Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5
+    ) {
+      const rect = canvas.getBoundingClientRect()
+      ray.setFromCamera(
+        {
+          x: (2 * (e.clientX - rect.left)) / rect.width - 1,
+          y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
+        },
+        cam,
+      )
+      const hit = ray.intersectObject(objects.bookshelf, true)[0]
+      if (hit) browse(hit.object.userData.slot)
+    }
+    if (drag.before) {
+      record(drag.before)
+      if (
+        e.type === 'pointerup' &&
+        s.selected === 'bookshelf' &&
+        Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4
+      )
+        browse?.()
+    }
     drag = null
     canvas.style.cursor = 'grab'
     controls.enabled = mode === '3d'
@@ -1725,6 +2031,7 @@ export async function start() {
     }
   }
   new ResizeObserver(resize).observe(area)
+
   const initial = query.get('view')
   if (demo && ['feng', 'vastu'].includes(initial)) {
     tab = initial
@@ -1741,12 +2048,50 @@ export async function start() {
     mode = 'seat'
     versus = true
   }
+  if (initial === 'chair') {
+    tab = 'room'
+    s.selected =
+      Object.keys(s.points).find((k) => P(k).kind === 'leaf') || placeFurniture(s, 'leaf', W, D)
+    useSeat(s, s.selected, 0)
+  }
+  if (initial === 'people') tab = 'people'
   controls.enabled = mode === '3d'
   fit()
   sync()
+  if (initial === 'chair') inspect()
+  if (demo && hasView(initial)) visit(initial)
   render()
   $('loading').hidden = true
   canvas.dataset.ready = 'true'
+  if (demo && objects.bookshelf) {
+    const direct = ['books', 'covers', 'reading'].includes(initial) || query.has('book')
+    const button = $('books')
+    button.hidden = false
+    let opening = false
+    button.onclick = () => {
+      if (browse) browse()
+      else {
+        opening = true
+        button.disabled = true
+      }
+    }
+    const pending = import('./library.js').then(({ library }) =>
+      library(objects.bookshelf, privateRoom, schedule),
+    )
+    try {
+      browse = await pending
+      button.disabled = false
+      if (direct || opening)
+        browse(
+          query.has('book') ? Number(query.get('book')) : -1,
+          initial === 'covers' ? 'covers' : initial === 'reading' ? 'saved' : 'spines',
+        )
+    } catch (err) {
+      console.error(err)
+      button.disabled = true
+      button.title = 'Could not load the collection'
+    }
+  }
 }
 start().catch((error) => {
   console.error(error)

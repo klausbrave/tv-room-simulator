@@ -1,0 +1,172 @@
+import { clamp, constrain, intersects, norm, deg } from './study.mjs'
+
+// All shop dimensions are starting estimates, in metres, including the arms.
+export const furniture = {
+  leaf: { label: 'Coral wingback', w: 0.82, d: 0.9, h: 1.1, cushion: 0.45, places: 1 },
+  high: { label: 'High-back chair', w: 0.78, d: 0.85, h: 1.06, cushion: 0.44, places: 1 },
+  couch: { label: 'Sand sofa', w: 2.04, d: 0.91, h: 0.89, cushion: 0.45, places: 3 },
+}
+export const profiles = {
+  mum: { name: 'Mum', height: 165 },
+  dad: { name: 'Dad', height: 180 },
+  guest: { name: 'Guest', height: 170 },
+}
+export const places = [1, 0, -1]
+export const placeName = (seat) => ['Left', 'Centre', 'Right'][1 - seat]
+export const seatCount = (p) => furniture[p.kind]?.places ?? (p.w < 1.15 ? 1 : 3)
+export const occupant = (s, sofa = s.sofa, seat = s.seat) =>
+  s.people.find((p) => p.sofa === sofa && p.seat === seat)
+export const cushionHeight = (id, p) =>
+  p.cushion ?? (id === 'coral' ? 0.48 : id === 'emerald' ? 0.42 : 0.45)
+export function seatedEye(person, chair) {
+  return (
+    person.eye ??
+    Math.round((cushionHeight(person.sofa, chair) + chair.y + person.height * 0.00435) * 100) / 100
+  )
+}
+export function useSeat(s, sofa, seat) {
+  s.sofa = sofa
+  s.seat = seatCount(s.points[sofa]) === 1 ? 0 : seat
+  const viewer = occupant(s)
+  s.eye = viewer ? seatedEye(viewer, s.points[sofa]) : s.freeEye
+}
+export function setEye(s, metres) {
+  const viewer = occupant(s)
+  if (viewer) viewer.eye = metres
+  else s.freeEye = metres
+  s.eye = metres
+}
+export const seatIds = (s, original) =>
+  [...original, ...Object.keys(s.points).filter((k) => s.points[k].kind)].filter(
+    (k) => !s.points[k].hide,
+  )
+export function addViewer(s, profile, ids) {
+  // Try the highlighted seat, then the same sofa, then the other available seats.
+  const order = [s.sofa, ...ids.filter((id) => id !== s.sofa)]
+  for (const id of order) {
+    const chair = s.points[id]
+    const options = seatCount(chair) === 1 ? [0] : [s.seat, 0, 1, -1]
+    for (const seat of options) {
+      if (occupant(s, id, seat)) continue
+      const p = { profile, height: profiles[profile].height, sofa: id, seat }
+      s.people.push(p)
+      useSeat(s, id, seat)
+      s.selected = id
+      return p
+    }
+  }
+}
+export function moveViewer(s, viewer, id, seat) {
+  if (!s.points[id] || s.points[id].hide || occupant(s, id, seat)) return
+  if (seatCount(s.points[id]) === 1 && seat !== 0) return
+  Object.assign(viewer, { sofa: id, seat, eye: undefined })
+  useSeat(s, id, seat)
+  s.selected = id
+}
+export function removeFurniture(s, id, original) {
+  const ids = seatIds(s, original).filter((k) => k !== id)
+  if (!ids.length || id === 'tv') return
+  s.people = s.people.filter((p) => p.sofa !== id)
+  if (id === s.sofa) useSeat(s, ids[0], 0)
+  if (s.points[id].kind) {
+    delete s.points[id]
+    if (s.selected === id) s.selected = 'tv'
+  } else s.points[id].hide = true
+}
+export function placeFurniture(s, kind, W, D) {
+  const ref = furniture[kind]
+  const t = s.points.tv
+  const taken = Object.values(s.points).filter((p) => !p.hide && p.h > 0.05)
+  let id = 1
+  while (s.points['added_' + id]) id++
+  const key = 'added_' + id
+  const p = {
+    x: W * 0.5,
+    y: 0,
+    z: D * 0.65,
+    a: 0,
+    w: ref.w,
+    d: ref.d,
+    h: ref.h,
+    cushion: ref.cushion,
+    kind,
+    hide: false,
+  }
+  // Search on the room plane. Prefer a free spot with the TV in front of the seat.
+  let best = Infinity,
+    chosen
+  for (let i = 1; i < 26; i++)
+    for (let j = 1; j < 26; j++) {
+      const x = (W * i) / 26,
+        z = (D * j) / 26
+      const facing = norm(Math.round((Math.atan2(t.x - x, t.z - z) * deg) / 5) * 5)
+      for (const a of [facing, norm(t.a + 180)]) {
+        const candidate = { ...p, x, z, a }
+        constrain(candidate, W, D)
+        let score =
+          (candidate.x - W * 0.48) ** 2 + (candidate.z - D * 0.65) ** 2 + (a === facing ? 0 : 0.28)
+        if (score >= best) continue
+        for (const q of taken) {
+          if (intersects(candidate, q, -0.045)) score += intersects(candidate, q) ? 200 : 2
+        }
+        if (score < best) {
+          best = score
+          chosen = candidate
+        }
+      }
+    }
+  s.points[key] = chosen
+  s.selected = key
+  return key
+}
+
+export function restoreSeating(target, saved, original, W, D) {
+  for (const [id, p] of Object.entries(saved.points)) {
+    if (!/^added_[1-9]\d*$/.test(id) || target.points[id]) continue
+    if (!p || !Object.hasOwn(furniture, p.kind) || ![p.w, p.h, p.d, p.cushion].every(Number.isFinite))
+      throw Error('Invalid furniture')
+    const chair = {
+      kind: p.kind,
+      x: 0,
+      y: 0,
+      z: 0,
+      a: 0,
+      w: clamp(p.w, 0.5, Math.min(W, D, 3.5)),
+      d: clamp(p.d, 0.45, 1.6),
+      h: clamp(p.h, 0.65, 1.65),
+      cushion: clamp(p.cushion, 0.3, 0.65),
+      hide: false,
+    }
+    chair.cushion = Math.min(chair.cushion, chair.h - 0.2)
+    target.points[id] = chair
+  }
+  const ids = seatIds(target, original)
+  if (
+    !ids.includes(saved.sofa) ||
+    !Object.hasOwn(target.points, saved.selected) ||
+    !places.includes(saved.seat)
+  )
+    throw Error('Invalid seating selection')
+  target.freeEye = Number.isFinite(saved.freeEye)
+    ? clamp(saved.freeEye, 0.7, 1.65)
+    : clamp(saved.eye, 0.7, 1.65)
+  for (const v of saved.people ?? []) {
+    if (
+      !v ||
+      !ids.includes(v.sofa) ||
+      !places.includes(v.seat) ||
+      !Object.hasOwn(profiles, v.profile) ||
+      !Number.isFinite(v.height) ||
+      occupant(target, v.sofa, v.seat)
+    )
+      throw Error('Invalid viewer')
+    if (seatCount(target.points[v.sofa]) === 1 && v.seat !== 0) throw Error('Invalid chair position')
+    target.people.push({
+      profile: v.profile,
+      sofa: v.sofa,
+      seat: v.seat,
+      height: clamp(Math.round(v.height), 100, 210),
+      eye: Number.isFinite(v.eye) ? clamp(v.eye, 0.7, 1.65) : undefined,
+    })
+  }
+}

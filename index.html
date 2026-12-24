@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="collection" content="sample" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TV Room Simulator</title>
     <meta
@@ -50,6 +51,19 @@
       </div>
     </header>
     <main id="space">
+      <div id="tour" hidden>
+        <select aria-label="Walkthrough position" id="tourSpot">
+          <option value="interior">Lounge</option>
+          <option value="cushions">Channel sofa</option>
+          <option value="settee">Rolled arms</option>
+          <option value="doors">Doorways</option>
+          <option value="shelves">Bookcase</option>
+          <option value="rugs">Rugs</option>
+        </select>
+        <button id="tourTV">Show TV</button>
+        <button id="tourBooks">Bookshelf</button>
+        <button id="tourExit">Exit</button>
+      </div>
       <canvas
         id="stageGL"
         tabindex="0"
@@ -71,6 +85,7 @@
           ><i data-lucide="panels-top-left"></i
           ><select id="preset" aria-label="Room layout">
             <option value="lounge">Across the room</option>
+            <option value="night">Movie night</option>
             <option value="bookcase">Bookcase wall</option>
             <option value="cinema">Cinema wall</option>
             <option value="corner">Corner stand</option>
@@ -79,11 +94,23 @@
             <option value="flow">South-east TV</option>
           </select></label
         >
+        <button id="books" hidden title="Browse the bookshelf" aria-label="Browse the bookshelf">
+          <svg
+            viewBox="0 0 32 28"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          >
+            <path d="M2 3h6v21H2zm8 3h5v18h-5zm7-1 5-1 6 19-5 1zM0 26h31M2 8h6m2 11h5m8 0 3-1" /></svg
+          ><span>Bookshelf</span>
+        </button>
         <button id="reset" aria-label="Reset layout" title="Reset this layout">
           <i data-lucide="rotate-ccw"></i>
         </button>
       </div>
       <div id="stageOptions">
+        <button id="backRoom" hidden>Back to room</button>
         <button id="lines" title="Show sightlines" aria-label="Sightlines">
           <i data-lucide="view"></i><span>Sightlines</span>
         </button>
@@ -125,6 +152,7 @@
       <div id="tabs">
         <button data-tab="setup"><i data-lucide="monitor"></i>TV</button
         ><button data-tab="room"><i data-lucide="armchair"></i>Room</button
+        ><button data-tab="people"><i data-lucide="users"></i>People</button
         ><button data-tab="sound"><i data-lucide="audio-lines"></i>Sound</button>
       </div>
       <div id="scroll">
@@ -190,7 +218,7 @@
             </div>
             <div class="slider">
               <label for="eye">Seated eye height</label><output id="eyeVal"></output
-              ><input type="range" id="eye" min="70" max="145" step="1" />
+              ><input type="range" id="eye" min="70" max="165" step="1" />
             </div>
           </div>
 
@@ -246,13 +274,117 @@
             >
           </div>
         </div>
+        <div id="people" hidden>
+          <div class="row">
+            <h2>People</h2>
+            <button class="quiet" id="movieNight">Seat two adults</button>
+          </div>
+          <div id="viewerList"></div>
+          <div class="row">
+            <label for="personSeat">Sit on</label
+            ><select id="personSeat"></select>
+          </div>
+          <div class="seg" id="places">
+            <button data-seat="1">Left</button><button data-seat="0">Centre</button
+            ><button data-seat="-1">Right</button>
+          </div>
+          <div id="addPeople">
+            <small id="where">Choose a height to seat someone.</small>
+            <div class="pickPeople">
+              <button data-profile="mum">+ Mum<span>165 cm</span></button
+              ><button data-profile="dad">+ Dad<span>180 cm</span></button
+              ><button data-profile="guest">+ Guest<span>170 cm</span></button>
+            </div>
+          </div>
+          <div id="personControls" hidden>
+            <div class="row">
+              <h2 id="who"></h2>
+              <button id="removePerson">Remove</button>
+            </div>
+            <div class="slider">
+              <label for="personHeight">Standing height</label><output id="personHeightVal"></output
+              ><input type="range" id="personHeight" min="100" max="210" />
+            </div>
+            <div class="slider">
+              <label for="personEye">Seated eye height</label><output id="personEyeVal"></output
+              ><input type="range" id="personEye" min="70" max="165" />
+            </div>
+            <small id="eyeNote"></small>
+            <div class="row">
+              <label for="movePerson">Move to</label
+              ><select id="movePerson"></select>
+            </div>
+            <button id="seePerson" class="primary"></button>
+          </div>
+          <small
+            >Select a figure to check their view. Choose an empty place to add another person.</small
+          >
+          <button class="wide" id="toRoom">+ Add a sofa or chair</button>
+        </div>
         <div id="room" hidden>
-          <h2>Furniture</h2>
+          <button id="walkIn" class="wide" hidden>Walk through the room</button>
+          <h2>Add seating</h2>
+          <div id="catalog">
+            <button data-furnish="leaf" title="Add a coral leaf wingback">
+              <img src="/leaf.webp" alt="" />Coral leaf<span>Wingback</span>
+            </button>
+            <button data-furnish="high" title="Add a high-back chair">
+              <img src="/high.webp" alt="" />High-back<span>Armchair</span>
+            </button>
+            <button data-furnish="couch" title="Add a three-seat sofa">
+              <img src="/couch.webp" alt="" />Sand sofa<span>Three seats</span>
+            </button>
+          </div>
+          <div class="row">
+            <h2>Furniture</h2>
+            <button id="inspect">Inspect</button>
+          </div>
           <section id="adjust">
             <div class="row">
-              <label for="object">Move</label
+              <label for="object">Item</label
               ><select id="object"></select
               ><button id="hide2"></button>
+            </div>
+            <div id="measure" hidden>
+              <div class="dimensions">
+                <label
+                  >Width<input
+                    type="number"
+                    min="50"
+                    max="350"
+                    id="pieceWidth"
+                    aria-label="Furniture width in centimetres"
+                /></label>
+                <label
+                  >Depth<input
+                    type="number"
+                    min="45"
+                    max="160"
+                    id="pieceDepth"
+                    aria-label="Furniture depth in centimetres"
+                /></label>
+                <label
+                  >Height<input
+                    type="number"
+                    min="65"
+                    max="165"
+                    id="pieceHeight"
+                    aria-label="Furniture height in centimetres"
+                /></label>
+                <label
+                  >Seat<input
+                    type="number"
+                    min="30"
+                    max="65"
+                    id="pieceCushion"
+                    aria-label="Seat height in centimetres"
+                /></label>
+              </div>
+              <small>Estimates in cm. Enter the outside dimensions and floor-to-cushion height.</small>
+            </div>
+            <div class="row" id="seatActions">
+              <button class="primary" id="sitHere">Seat someone</button
+              ><button id="viewHere">View from here</button>
             </div>
             <div id="moves">
               <div class="row">
@@ -284,7 +416,7 @@
             </div>
           </section>
           <details>
-            <summary>Furniture visibility</summary>
+            <summary>Show or restore furniture</summary>
             <div id="visibility"></div>
           </details>
 

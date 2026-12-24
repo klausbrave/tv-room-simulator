@@ -8,6 +8,14 @@
 
 The Cloudflare site is a static, interactive showcase. Try different sizes, move the furniture and play a video on the TV. The app runs in your browser. It has no account system, file upload endpoint, hosted AI or API keys. If you want a model of your own home, use your own copy and your own agent.
 
+## Explore the room
+
+- [Movie night](https://tv-room-simulator.hackhumanity.workers.dev/?layout=night&view=people) starts with two people and an extra wingback. **People** adds viewers to empty seats and lets you move them, adjust height and look from their position. Seated eye height starts at the seat surface plus 43.5% of standing height. Replace that estimate with a measurement for fitting.
+- **Room** adds and removes furniture. Select a high-back chair, patterned wingback or three-seat sofa to inspect it or edit its dimensions. The initial dimensions are estimates. Use **Walk through the room** to move between viewpoints. Drag to look around and use W, A, S, D to walk and Q or E to change height.
+- [Browse the sample books](https://tv-room-simulator.hackhumanity.workers.dev/?layout=original&view=books) by spine, cover or author. Click to pull one out, drag to turn it, then press Escape to return it. **Find on shelf** highlights the copy in its original slot. **Reading table** and notes are stored in this browser, separately from exported room layouts.
+
+The public demo uses a sample collection of classics with original typographic jackets. The face-out browsing and reading table take inspiration from [Jem's Shelves](https://github.com/jem-computer/shelves). The app does not include full book texts. An optional owner-installed catalogue can link to bibliographic records and request an individual jacket from the [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers) by ISBN.
+
 ## Make it your room
 
 1. [Fork the repo](https://github.com/klausbrave/tv-room-simulator/fork) or [download the source](https://github.com/klausbrave/tv-room-simulator/archive/refs/heads/main.zip). A public fork is visible to everyone. Keep personal files in a local copy or a separate private repository.

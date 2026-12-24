@@ -44,9 +44,11 @@ export function soundScene(scene, W, D) {
     new T.MeshStandardMaterial({ color: 0x21232a }),
   )
   bar.castShadow = true
+  bar.userData.audioPreview = true
   scene.add(bar)
   bar.visible = false
   const waves = new T.Group()
+  waves.userData.audioPreview = true
   scene.add(waves)
   const lines = []
   // A pulse expands at 2.5 m/s for visibility. Time readouts use 343 m/s.
