@@ -1,12 +1,22 @@
 # TV Room Simulator
 
-**55″ or 65″? And which wall?** I modelled my own lounge so I could see the difference from the sofa before buying a TV.
+**Which wall, which sofa and how big a TV?** Plan your lounge, compare screens at the same seat, and see who loses the view when friends come over.
 
 [Try the 3D room](https://tv-room-simulator.hackhumanity.workers.dev/) · [Compare from the sofa](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=compare&size=65) · [Move the speakers](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=sound) · [Make it your room](#make-it-your-room)
 
 [![Cutaway of the furnished lounge with a TV on the left wall](public/preview.jpg)](https://tv-room-simulator.hackhumanity.workers.dev/)
 
-The Cloudflare site is a static, interactive showcase. Try different sizes, move the furniture and play a video on the TV. The app runs in your browser. It has no account system, file upload endpoint, hosted AI or API keys. If you want a model of your own home, use your own copy and your own agent.
+Choose **Plan my room** on the TV tab to enter your measurements, or start with the furnished example. The planner runs in your browser. It has no account system or upload endpoint.
+
+## Compare two arrangements
+
+1. Enter width, depth and ceiling height. Add windows and doors on the live plan. Each row names the corner to measure from. In **Room**, match your furniture or add a piece you are thinking of buying. Put people in their usual seats.
+2. [Compare walls](https://klaus.co.nz/apps/tv-room-simulator/?view=options) on a stand or wall mount. Keep seats fixed or let the selected sofa move. The search tries five positions on the longest unbroken run of each wall and up to four alternative centred sofa distances. It checks furniture footprints and a 60 cm strip at doors. It ranks clear views first, then viewing targets, obstruction, reflections and focus seat angles. The shortlist can miss other valid placements. Add a power point to see a straight-line floor distance. Save the shopping note before you visit a shop.
+3. In [Sun](https://klaus.co.nz/apps/tv-room-simulator/?layout=clear&view=sun), set the city, date and bearing out through the top wall. Scrub the sky or play the day. Compare the view from each seat, then close individual blinds. The sun position comes from [SunCalc](https://github.com/mourner/suncalc). The peak check samples every ten minutes. A nearby roof, tree or cloud could change the result.
+4. [Compare TVs](https://klaus.co.nz/apps/tv-room-simulator/?view=picker) and pin A before moving anything for B. Six [NZ listings](src/models.js) include dated prices, model dimensions, stand and lab references. Enter your quotes. Compare width first, then test different panel technologies at the same size.
+5. In **Sound**, compare floor finishes, rug coverage, upholstery and curtains. The [Sabine estimate](https://www.montana.edu/rmaher/eele217_sp13/reverberation_time.pdf#page=3) uses approximate mid-frequency coefficients and a seat footprint proxy. Small or connected rooms and bass behaviour need real measurements.
+
+See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/REVIEW.md).
 
 ## Try eight viewpoints
 
@@ -28,13 +38,17 @@ The public demo uses a sample collection of classics with original typographic j
 
 ## Make it your room
 
+Use **Plan my room** for a rectangular space. Dimensions, placements and city selections stay in local browser storage. You can export geometry and save layouts separately. A shared app link will not recreate your local draft.
+
+### Optional detailed modelling from photos
+
 1. [Fork the repo](https://github.com/klausbrave/tv-room-simulator/fork) or [download the source](https://github.com/klausbrave/tv-room-simulator/archive/refs/heads/main.zip). A public fork is visible to everyone. Keep personal files in a local copy or a separate private repository.
 2. Open your copy in a coding agent that can see images. Give it the prompt below. You can answer its questions in stages.
 3. Attach your photos and dimensions **to your own agent**. For local work you can put them in the ignored `private/` directory. Keep raw photos, footage, addresses and original plans out of `public/` and out of Git. Your agent provider's usual privacy and usage terms apply.
 
 ### Paste this into your agent
 
-> Help me recreate my lounge in TV Room Simulator. Read README.md and AGENTS.md. First ask me for photos of all four walls, wide shots from every corner, a seated view towards each possible TV wall, and measurements. Tell me which references would resolve any gaps. Make a measured plan, flag estimates, and check scale against a second known length. Adapt the supplied room template in my copy. Keep the original demo intact as a reference. Run it locally, check 2D, 3D, the sofa view and speaker placement, and give me a comparison of 55″ and 65″ on my two best walls. Keep my images and home details private. Ask before publishing anything.
+> Help me recreate my lounge in TV Room Simulator. Read README.md and AGENTS.md. First ask me for photos of all four walls, wide shots from every corner, a seated view towards each possible TV wall, and measurements. Tell me which references would resolve any gaps. Make a measured plan, flag estimates, and check scale against a second known length. Adapt the supplied room template in my copy. Keep the original demo intact as a reference. Run it locally, check 2D, 3D, the sofa view and speaker placement, and compare seating, screen sizes, daylight and trade-offs on my two best walls. Keep my images and home details private. Ask before publishing anything.
 
 ### What to capture
 
@@ -72,7 +86,7 @@ The build is a static `dist/` directory. Serve it over HTTP or HTTPS so the mode
 
 **ChatGPT Sites** · If Sites is available to you, give your agent a clean copy of the project and ask it to run `npm ci` and `npm run build`, then use `dist/` as the static directory for a private Site. Ask it to test WebGL, the model files and playback in preview and confirm the audience before sharing. Leave source photographs and personal measurements that are not needed for the model out of the Site. Rendered geometry and room dimensions are visible to anyone who can load a published build.
 
-## Explore the room
+## Controls
 
 - **3D room** lets you orbit on empty space. Drag a piece of furniture and use its round handle to turn it. It snaps within 6° of a wall. Hold Shift for free rotation. Use **Room → Align** for an exact angle.
 - **Floor plan** shows the footprint, openings and sightlines. Use the arrow keys for 1 cm nudges, or Shift for 10 cm. The **Room** tab also has numeric position fields.
@@ -86,7 +100,13 @@ The build is a static `dist/` directory. Serve it over HTTP or HTTPS so the mode
 
 Distance runs from the selected eye point to the screen centre. Screen angle is the horizontal angle between the two display edges. Off-axis is measured from the TV face normal. Head turn is measured from the sofa's forward direction. A positive vertical angle looks up. The view is a perspective comparison, so screen pixels are not life-size.
 
-All ten diagonals reference individual [Samsung New Zealand models](src/screens.json), including cabinet dimensions, stand lift, base footprint, weight and VESA pattern. Visible image width is estimated with 6 mm of bezel on each side. [Samsung’s sizing guide](https://www.samsung.com/nz/tvs/tv-buying-guide/what-size-tv-should-i-get/) uses 1.2 times the diagonal for an immersive picture. Its [height guide](https://www.samsung.com/us/support/answer/ANS10006945/) recommends measuring seated eye level. Hardware and stand shapes are illustrative. Confirm real wall clearances, support, mounting points and weight limits separately.
+All ten diagonals reference individual [Samsung New Zealand models](src/screens.json), including cabinet dimensions, stand lift, base footprint, weight and VESA pattern. Base models assume 6 mm of bezel per side. The additional picker models use nominal 16∶9 active width, limited to case width. [Samsung’s sizing guide](https://www.samsung.com/nz/tvs/tv-buying-guide/what-size-tv-should-i-get/) uses 1.2 times the diagonal for an immersive picture. Its [height guide](https://www.samsung.com/us/support/answer/ANS10006945/) recommends measuring seated eye level. Hardware and stand shapes are illustrative. Confirm real wall clearances, support, mounting points and weight limits separately.
+
+### What the rendering can show
+
+Upholstery, carpet, timber, paint and metal use scale-dependent detail in object space. As in [Mapsynth](https://github.com/xirtus/Mapsynth), fine detail fades below the pixel footprint. The material code is original. Glass uses an approximate [Fresnel response](https://phys.libretexts.org/Bookshelves/Optics/BSc_Optics_%28Konijnenberg_Adam_and_Urbach%29/01%3A_Basic_Electromagnetic_and_Wave_Optics/1.10%3A_Reflection_and_Transmission_at_an_Interface) with a nominal refractive index of 1.5. The exterior is illustrative.
+
+In Sun, the screen traces first-wall rays at each rendered fragment for the selected eye. Sampling 153 points separately gives approximate visible and illuminated areas. No weather, room-side reflection blockers, slat gaps or neighbouring buildings are inferred. Direct sun and a mirror path are separate tests. With a tested 65″ model, the preview interpolates relative brightness loss quadratically between straight ahead and one overseas 45° measurement and holds it beyond 45°. The coating spread, reflected intensity and nominal UHD grid are illustrative. The app cannot reproduce measured HDR, subpixel masks, coating chemistry, black levels or a calibrated display on the visitor’s screen.
 
 ## Contributing
 
@@ -94,7 +114,7 @@ Read [AGENTS.md](AGENTS.md) for the room schema, file map and checks. No hosted 
 
 ## Licence and credits
 
-The code and original modelling work are available under the [MIT licence](LICENSE). [Third-party notices](public/third-party.txt) cover Three.js, meshoptimizer, Lucide and Manrope. The sample room contains stylised materials, including textile details derived from the owner's lounge.
+The code and original modelling work are available under the [MIT licence](LICENSE). [Third-party notices](public/third-party.txt) cover Three.js, meshoptimizer, Lucide, Manrope, SunCalc and the [CC0 materials from Poly Haven](https://polyhaven.com/license). The sample room contains stylised materials, including textile details derived from the owner's lounge.
 
 The TV still is [Mitre Peak, Milford Sound](https://commons.wikimedia.org/wiki/File:Mitre_Peak_Milford_Sound_NZ_(13421096135).jpg) by Bernard Spragg. NZ (CC0).
 

@@ -1,4 +1,16 @@
-import { add, axis, clamp, dot, norm, rad, sight, vec, intersects, constrain, local } from './study.mjs'
+import {
+  add,
+  axis,
+  clamp,
+  dot,
+  norm,
+  rad,
+  sight,
+  vec,
+  intersects,
+  constrain,
+  local,
+} from './study.mjs'
 import {
   profiles,
   chairPlaces,
@@ -119,7 +131,11 @@ export function groupLayout(s, count = 8, name = 'audience') {
   const heights = [165, 180, 171, 158, 177, 174, 182, 162, 169]
   s.people = list
     .slice(0, count)
-    .map((v, i) => ({ ...v, profile: i === 0 ? 'mum' : i === 1 ? 'dad' : 'guest', height: heights[i] }))
+    .map((v, i) => ({
+      ...v,
+      profile: i === 0 ? 'mum' : i === 1 ? 'dad' : 'guest',
+      height: heights[i],
+    }))
   useSeat(s, 'emerald', 0)
   return s
 }
@@ -229,7 +245,8 @@ export function rate(m, blocks = {}) {
   const fov = m.fov
   const angle = Math.max(m.off, m.turn)
   const tilt = Math.abs(m.tilt)
-  const distance = fov < FOV_MIN - 1e-6 ? 'Too far' : fov > FOV_MAX + 1e-6 ? 'Too close' : 'In range'
+  const distance =
+    fov < FOV_MIN - 1e-6 ? 'Too far' : fov > FOV_MAX + 1e-6 ? 'Too close' : 'In range'
   const reasons = []
   if (m.behind) return { grade: 2, reason: 'Behind TV', distance: 'Behind TV' }
   if (blocks.covered) reasons.push(blocks.centre ? 'Blocked' : 'Partial view')
@@ -271,7 +288,17 @@ export function analyse(s, panel) {
         const [x, depth] = local(p, 0, z)
         return { id, p: { ...p, x, z: depth, d, h }, axes }
       }
-      if (!rows.some((r) => r.sofa === id)) return [{ id, p, axes }]
+      // Keep the shape of a chair fixed when its viewer leaves.
+      if (!(
+        p.kind ||
+        p.seat ||
+        p.places ||
+        p.seating ||
+        id === 'emerald' ||
+        id === 'coral' ||
+        rows.some((r) => r.sofa === id)
+      ))
+        return [{ id, p, axes }]
       // Above the cushion a seat has a high back and an open front.
       return [box(0, p.d, cushionHeight(id, p) + 0.1), box(-0.36 * p.d, 0.28 * p.d, p.h)]
     })
@@ -308,6 +335,71 @@ export function advice(row, panel) {
     result.push('Move ' + cm(Math.abs(m.flat - d)) + (near ? ' back.' : ' closer.'))
   }
   return result.join(' ') || 'The screen fits the target range. No obstructions detected.'
+}
+// A single-seat target can put the rest of a couch through other furniture.
+export function fitAtAngle(s, panel, target, W, D) {
+  const piece = s.points[s.sofa],
+    tv = s.points.tv
+  const [x, z] = local(
+    tv,
+    seatOffset(piece, s.seat),
+    (s.wall ? 0.04 : 0.02) + imageRadius(panel, target) - 0.09,
+  )
+  const p = { ...piece, x, z, a: norm(tv.a + 180) }
+  constrain(p, W, D)
+  if (Math.hypot(p.x - x, p.z - z) > 1e-6)
+    return { error: 'That angle would put the seat outside the room. Try another wall or size.' }
+  for (const [id, q] of Object.entries(s.points)) {
+    if (id === s.sofa || q.hide || q.h <= 0.04 || (id === 'tv' && s.wall && q.y > p.h)) continue
+    if (intersects(p, q, 0)) return { hit: id }
+  }
+  const first = analyse(s, panel)
+  const next = analyse({ ...s, points: { ...s.points, [s.sofa]: p } }, panel)
+  if (
+    next.rows.some(
+      (r, i) => r.block.covered > first.rows[i].block.covered || r.grade > first.rows[i].grade,
+    )
+  )
+    return { error: 'That move would worsen another view. Try a better position in Views.' }
+  return { p }
+}
+
+// Swap the eighth person without touching custom measurements or the TV.
+// Preserve the showcase’s small loveseat adjustment relative to its current position.
+export function switchEighth(s, W, D) {
+  const clear = s.preset === 'clear'
+  const current = s.people[7]
+  const sofa = clear ? 'added_3' : 'added_1',
+    seat = clear ? 0 : -1
+  const love = s.points.added_1
+  if (
+    !['clear', 'arc'].includes(s.preset) ||
+    !love ||
+    !s.points[sofa] ||
+    !current ||
+    current.sofa !== (clear ? 'added_1' : 'added_3') ||
+    current.seat !== (clear ? -1 : 0) ||
+    s.points[sofa].hide ||
+    occupant(s, sofa, seat) ||
+    !chairPlaces(s.points[sofa]).includes(seat)
+  )
+    return false
+  const after = { ...love, z: love.z + (clear ? -0.05 : 0.05) },
+    bounded = { ...after }
+  constrain(bounded, W, D)
+  if (
+    Math.hypot(bounded.x - after.x, bounded.z - after.z) > 1e-6 ||
+    Object.entries(s.points).some(
+      ([id, q]) => id !== 'added_1' && !q.hide && q.h > 0.04 && intersects(after, q, 0),
+    )
+  )
+    return false
+  Object.assign(current, { sofa, seat })
+  s.points.added_1.z = after.z
+  s.preset = clear ? 'arc' : 'clear'
+  s.selected = sofa
+  useSeat(s, sofa, seat)
+  return true
 }
 // Compare candidate placements for the entire sofa. Keep walls and occupied footprints clear.
 export function suggest(s, panel, sofa, W, D) {
@@ -349,7 +441,8 @@ export function suggest(s, panel, sofa, W, D) {
     if (
       next.good < analysis.good ||
       next.rows.some(
-        (r, i) => r.grade > analysis.rows[i].grade || r.block.covered > analysis.rows[i].block.covered,
+        (r, i) =>
+          r.grade > analysis.rows[i].grade || r.block.covered > analysis.rows[i].block.covered,
       )
     )
       continue

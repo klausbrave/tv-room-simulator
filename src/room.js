@@ -8,7 +8,13 @@ import config from './room.json'
 import studio from '../examples/studio.json'
 import { rad, constrain } from './study.mjs'
 const base = import.meta.env.BASE_URL
-export const room = new URLSearchParams(location.search).has('example') ? studio : config
+import { readPlan } from './planner.js'
+const params = new URLSearchParams(location.search)
+export const room = params.has('custom')
+  ? readPlan() || studio
+  : params.has('example')
+    ? studio
+    : config
 try {
   checkRoom(room)
 } catch (e) {
@@ -79,11 +85,14 @@ function shell() {
   for (const [side, [, len, a]] of Object.entries(sides)) {
     const g = new T.Group()
     g.userData = { id: 'wall-' + side, side }
-    g.position.set(...{ back: [0, 0, 0], right: [W, 0, 0], front: [W, 0, D], left: [0, 0, D] }[side])
+    g.position.set(
+      ...{ back: [0, 0, 0], right: [W, 0, 0], front: [W, 0, D], left: [0, 0, D] }[side],
+    )
     g.rotation.y = rad * a
     const panel = (l, r, b, t, color = 0xeee7d8, th = 0.1) => {
       if (t <= b || r <= l) return
       const m = box(r - l, t - b, th, color)
+      if (th === 0.1) m.material.name = 'Ivory painted plaster'
       m.position.set((r + l) / 2, (b + t) / 2, -th / 2)
       g.add(m)
       return m
@@ -97,6 +106,8 @@ function shell() {
       panel(near, far, top, H)
       if (type === 'window') {
         const glass = panel(near, far, bottom, top, 0xaad6e6, 0.03)
+        glass.material.name = 'Window glass'
+        glass.castShadow = false
         glass.material.transparent = true
         glass.material.opacity = 0.46
         for (const u of [near, (near + far) / 2, far])

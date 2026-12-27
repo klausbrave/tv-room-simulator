@@ -1,0 +1,474 @@
+.openCompare,
+#sightStudy .openCompare {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #2144a1;
+  border: 1px solid #d1def2;
+  background: #f4f8ff;
+  padding: 9px 12px;
+  margin: 8px 0 4px;
+  font-weight: 780;
+  font-size: 13px;
+}
+.openCompare span {
+  font-size: 16px;
+}
+#tvLab {
+  width: min(800px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  padding: 0;
+  overscroll-behavior: contain;
+  box-shadow: 0 20px 80px #07183333;
+  font-size: 13px;
+  line-height: 1.5;
+  scrollbar-width: thin;
+}
+#tvLab::backdrop {
+  background: #0d1a3080;
+  backdrop-filter: blur(3px);
+}
+#tvLab .tvTop,
+.tvControls,
+#tvPages,
+#tvMode,
+#tvBlinds,
+.tvPick,
+.tvCost,
+.tvStats,
+.tvView,
+.tvLegend,
+.tvQuote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#tvLab .tvTop {
+  padding: 14px 24px 12px;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 3;
+  border-bottom: 1px solid var(--rule);
+  justify-content: space-between;
+}
+#tvLab h2 {
+  letter-spacing: -0.6px;
+  font-size: 21px;
+}
+#tvLab #tvClose {
+  border-radius: 18px;
+  min-width: 76px;
+}
+#tvLab .tvBody {
+  padding: 15px 24px 25px;
+}
+#tvLab p,
+#tvLab .tvCost span {
+  color: #555f70;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#tvLab button,
+#tvLab select {
+  min-height: 34px;
+}
+#tvLab select {
+  display: block;
+  max-width: 100%;
+  background-color: white;
+  color: var(--ink);
+}
+#tvLab .tvPair,
+#tvSun,
+#tvOpenings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#tvLab .tvPair > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tvPick select {
+  width: 100%;
+  font-weight: 800;
+}
+.tvPick > span {
+  background: #19293e;
+  color: #fff;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-weight: 820;
+  flex-shrink: 0;
+}
+.tvPick + .tvPick > span {
+  background: #3657cf;
+}
+.tvCost {
+  margin: 6px 0;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.tvCost strong {
+  font-size: 17px;
+}
+#tvDiff {
+  border-radius: 10px;
+  padding: 10px 13px;
+  color: #223682;
+  background: #eef3ff;
+  margin: 3px 0 13px;
+}
+#tvDiff b {
+  margin-right: 8px;
+}
+#tvPages {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 12px;
+}
+#tvLab #tvPages button {
+  flex: 1;
+}
+#tvLab #tvPages [aria-pressed='true'],
+#tvLab .tvActions button {
+  background: var(--ink);
+  color: white;
+  border-color: transparent;
+}
+#tvLab .tvActions button:hover {
+  background: #2e4463;
+}
+#tvLab .tvActions button + button {
+  background: var(--accent);
+}
+#tvLab .tvActions button + button:hover {
+  background: #2436a5;
+}
+#tvMode {
+  gap: 3px;
+}
+#tvLab #tvMode button,
+#tvLab #tvBlinds button {
+  font-size: 12px;
+}
+#tvLab .tvControls {
+  justify-content: space-between;
+  margin: 9px 0;
+}
+#tvBlinds,
+#tvSun,
+#tvOpenings {
+  margin: 9px 0;
+}
+#tvLab #tvSun,
+#tvLab #tvOpenings {
+  padding: 10px 13px;
+  background: #fbf6eb;
+  border-radius: 10px;
+  gap: 6px 14px;
+}
+#tvSun input {
+  display: block;
+  width: 100%;
+  margin: 8px 0 6px;
+  appearance: auto;
+  height: auto;
+  accent-color: #af601a;
+}
+#tvSun p,
+#pictureGrid > p {
+  grid-column: 1/-1;
+}
+#tvSun label,
+#tvOpenings label {
+  font-size: 12px;
+  font-weight: 730;
+  min-width: 0;
+}
+#tvOpenings input {
+  vertical-align: middle;
+}
+#tvSun output {
+  float: right;
+}
+#tvLab .tvTile {
+  padding: 13px 15px;
+  background: #f7f8fb;
+  border-radius: 14px;
+  border: 1px solid var(--rule);
+}
+#tvLab .tvStats {
+  gap: 18px;
+  margin: 9px 0;
+}
+.tvStats strong {
+  font-size: 21px;
+  display: block;
+  line-height: 1.15;
+}
+.tvMini {
+  width: 35%;
+  height: auto;
+  max-height: 121px;
+}
+.tvStats p {
+  margin-top: 3px;
+}
+.tvRaster {
+  width: 50%;
+  border-radius: 4px;
+  border: 3px solid #172235;
+  flex-shrink: 0;
+}
+#tvLab .tvWarn {
+  color: #a33b17;
+  font-weight: 750;
+}
+#tvLab .tvLegend {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tvLegend span:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background: #83d3ea;
+}
+.tvLegend span:nth-child(2):before {
+  background: #ffbf41;
+}
+.tvLegend span:nth-child(3):before {
+  background: #72c2a1;
+}
+.tvLegend span:nth-child(4):before {
+  background: #f17878;
+}
+#tvRows {
+  margin-top: 12px;
+}
+#tvLab #seatAdvice {
+  background: #ebf5f2;
+  color: #154b41;
+  border-radius: 9px;
+  padding: 10px 13px;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+#tvBlinds {
+  flex-wrap: wrap;
+}
+#tvLab p {
+  margin: 0;
+}
+#tvLab .tvStats p {
+  margin-top: 3px;
+}
+#tvLab .tvTile > p {
+  margin: 2px 0;
+}
+#tvLab #tvMethod p {
+  margin: 8px 0;
+}
+#tvLab #tvRows button,
+#tvRows > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 42px 1fr 1fr;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  padding: 5px 8px;
+  white-space: normal;
+  font-size: 12px;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+}
+#tvRows span:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--grade);
+  margin-right: 6px;
+}
+#tvLab #tvRows p,
+#applyHint,
+#priceHint {
+  margin: 9px 0;
+}
+#tvLab #pictureGrid .tvTile {
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto;
+}
+#tvLab #pictureGrid a {
+  display: block;
+  margin-top: 6px;
+}
+#tvLab h3 {
+  margin: 13px 0 2px;
+  font-size: 13px;
+}
+#tvLab .tvQuote {
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#tvLab .tvQuote input {
+  width: 100px;
+  padding: 8px;
+  text-align: left;
+}
+#tvLab #clearQuotes {
+  min-height: 30px;
+  font-size: 12px;
+  margin: 7px 0;
+}
+#tvLab .tvActions {
+  margin-top: 16px;
+}
+#tvLab #tvMethod {
+  padding: 10px 0 0;
+  border-top: 1px solid var(--rule);
+}
+#tvMethod p {
+  margin: 8px 0;
+}
+@media (max-width: 590px) {
+  #tvLab {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    font-size: 12px;
+  }
+  #tvLab .tvBody {
+    padding: 12px 13px 32px;
+  }
+  #tvLab .tvTop {
+    padding: 9px 13px;
+  }
+  #tvLab h2 {
+    font-size: 18px;
+  }
+  #tvLab .tvPair {
+    gap: 8px;
+  }
+  #tvLab button,
+  #tvLab select,
+  #tvLab #tvMode button,
+  #tvLab #tvBlinds button {
+    font-size: 12px;
+    min-height: 36px;
+    padding: 5px 7px;
+    white-space: normal;
+  }
+  #tvLab .tvPick {
+    gap: 4px;
+  }
+  #tvLab .tvPick span {
+    width: 19px;
+    height: 24px;
+    font-size: 11px;
+  }
+  #tvLab .tvPick select {
+    padding: 3px 0;
+    font-size: 11px;
+  }
+  #tvLab .tvCost {
+    display: grid;
+    gap: 0;
+  }
+  #tvLab .tvCost strong {
+    font-size: 15px;
+  }
+  #tvLab #tvDiff {
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  #tvLab .tvTile {
+    padding: 9px;
+  }
+  #tvLab .tvStats,
+  #tvLab .tvView {
+    display: block;
+    margin: 6px 0;
+  }
+  #tvLab .tvStats strong {
+    font-size: 18px;
+    display: inline-block;
+    margin-right: 4px;
+  }
+  #tvLab .tvMini {
+    display: block;
+    width: 100%;
+    height: 96px;
+    margin: 0 0 5px;
+  }
+  #tvLab .tvRaster {
+    width: 100%;
+  }
+  #tvLab p,
+  #tvLab .tvCost span,
+  #tvLab #tvRows button {
+    font-size: 11px;
+  }
+  #tvLab #tvPages {
+    margin-bottom: 8px;
+    padding-bottom: 9px;
+  }
+  #tvLab #tvRows button,
+  #tvLab #tvRows > div {
+    grid-template-columns: 26px 1fr 1fr;
+    padding: 6px 3px;
+  }
+  #tvLab .tvLegend {
+    gap: 8px;
+    font-size: 10px;
+    margin: 5px 0;
+  }
+  #tvLab h3 {
+    font-size: 12px;
+  }
+  #tvLab .tvControls {
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  #tvLab .tvBody {
+    padding: 9px;
+  }
+  #tvLab .tvPick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #tvLab .tvPick span {
+    width: 100%;
+    height: 17px;
+  }
+  #tvLab .tvControls {
+    flex-wrap: wrap;
+  }
+  #tvLab button,
+  #tvLab #tvMode button {
+    font-size: 11px;
+    padding: 5px;
+  }
+}

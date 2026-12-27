@@ -83,7 +83,7 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
       act(() => {
         const s = state(),
           p = s.points[s.selected]
-        if (!p.kind) return
+        if (!p.kind && !p.editable) return
         const cm = clamp(Math.round(+input.value), +input.min, +input.max)
         p[name] = cm / 100
         if (name === 'cushion') {
@@ -113,9 +113,9 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     }
     $('sofa').value = $('personSeat').value = s.sofa
     $('seatActions').hidden = !ids.includes(s.selected)
-    $('measure').hidden = !o.kind
+    $('measure').hidden = !o.kind && !o.editable
     $('inspect').hidden = o.hide
-    if (o.kind)
+    if (o.kind || o.editable)
       for (const [id, name] of Object.entries(dims)) {
         const input = $(id)
         if (name === 'w' || name === 'd')

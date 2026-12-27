@@ -2,6 +2,15 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
-  // Three.js and the GLB decoder are required on the first frame.
-  build: { chunkSizeWarningLimit: 800 },
+  // Cache the renderer independently of the room controls and catalogue.
+  build: {
+    chunkSizeWarningLimit: 800,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ }],
+        },
+      },
+    },
+  },
 })

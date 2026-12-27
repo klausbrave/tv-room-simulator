@@ -7,7 +7,7 @@
     <title>TV Room Simulator</title>
     <meta
       name="description"
-      content="55 or 65 inches? Move furniture, test screen sizes and see the view from your sofa in an interactive 3D living room."
+      content="Try different TV walls, screen sizes and seating layouts in a 3D lounge. Compare TVs and check sightlines, viewing distance and possible window reflections from every seat."
     />
     <meta name="theme-color" content="#faf9f6" />
     <meta property="og:title" content="TV Room Simulator" />
@@ -158,11 +158,15 @@
         ><button data-tab="room"><i data-lucide="armchair"></i>Room</button
         ><button data-tab="people"><i data-lucide="users"></i>People</button
         ><button data-tab="study" aria-label="Seat check">Views</button
+        ><button data-tab="sun">Sun</button
         ><button data-tab="sound"><i data-lucide="audio-lines"></i>Sound</button>
       </div>
       <div id="scroll">
+        <div id="solarPanel" hidden></div>
         <div id="sightStudy" hidden></div>
         <div id="setup">
+          <div id="planningStart"><strong id="roomIdentity"></strong>
+          <div><button id="measureRoom">Plan my room</button><button id="arrangeRoom">Compare walls</button></div></div>
           <div class="row">
             <h2>Screen size</h2>
             <select aria-label="All TV sizes" id="allSizes"></select>
@@ -172,6 +176,7 @@
             ><button data-size="65">65″<span id="angle65"></span></button>
           </div>
           <button id="openStudy"></button>
+          <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
           <div class="row note">
             <a id="spec" rel="noreferrer" target="_blank">Samsung S90F ↗</a><span id="physical"></span>
           </div>
@@ -235,7 +240,7 @@
             <button id="level">Eye level</button><button id="aim30">Fit 30°</button
             ><button id="aim40">Fit 40°</button>
           </div>
-          <small id="tuning">Fit moves the sofa to match a viewing angle.</small>
+          <small id="tuning" role="status">Fit moves the sofa to match a viewing angle.</small>
           <details id="compare">
             <summary>Screen angles &amp; viewing heights</summary>
             <div id="sectionView"></div>
@@ -252,6 +257,7 @@
           <p>
             Try a soundbar under the screen or drag two speakers into place in the room or floor plan.
           </p>
+          <div id="roomTone"></div>
           <div id="waveOptions">
             <div id="pairOptions">
               <div class="slider">
@@ -334,6 +340,9 @@
           <button class="wide" id="toRoom">+ Add a sofa or chair</button>
         </div>
         <div id="room" hidden>
+          <button id="editPlan" class="wide">Room dimensions &amp; windows</button>
+          <button id="roomLayouts">Compare walls &amp; stand heights →</button>
+          <a id="switchPlan" hidden></a>
           <button id="walkIn" class="wide" hidden>Walk through the room</button>
           <h2>Add seating</h2>
           <div id="catalog">
@@ -342,6 +351,9 @@
             </button>
             <button data-furnish="high" title="Add a high-back chair">
               <img src="/high.webp" alt="" />High-back<span>Armchair</span>
+            </button>
+            <button data-furnish="love" title="Add a two-seat sofa">
+              <img src="/couch.webp" alt="" />Loveseat<span>Two seats</span>
             </button>
             <button data-furnish="couch" title="Add a three-seat sofa">
               <img src="/couch.webp" alt="" />Sand sofa<span>Three seats</span>
@@ -441,7 +453,7 @@
             >Build your own room ↗</a
           >
           <p>
-            Fork the project and give the room guide and photos to your own agent. This showcase runs in
+            Use Room dimensions for a rectangular lounge. For a detailed model, fork the project. This example runs in
             your browser.
           </p>
           <div id="traditions">
@@ -482,8 +494,9 @@
             openings are approximate.
           </p>
           <p>
-            Start at eye level and adjust the height for your seat. The ten sizes reference Samsung NZ
-            specifications for the linked models. The stand shapes are illustrative.
+            Start at seated eye level. Use Compare TVs &amp; daylight to try specific models,
+            check a window reflection or compare a second layout. The display and feet use
+            illustrative shapes. Follow the linked NZ specifications for your exact TV.
           </p>
           <p>
             Sofa view starts at the selected sofa. Compare outlines the other panel size. Move with WASD,

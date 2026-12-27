@@ -72,7 +72,12 @@ function weave(ground, leaves = false) {
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.anisotropy = 4
-  return new T.MeshStandardMaterial({ map, roughness: 0.97, side: T.DoubleSide })
+  return new T.MeshStandardMaterial({
+    name: 'Woven linen',
+    map,
+    roughness: 0.97,
+    side: T.DoubleSide,
+  })
 }
 
 function mesh(g, geometry, material, x = 0, y = 0, z = 0) {
@@ -103,7 +108,11 @@ function cord(g, mat, path, thickness = 0.004, closed = false) {
     path.map((v) => vec(...v)),
     closed,
   )
-  return mesh(g, new T.TubeGeometry(curve, Math.max(24, path.length * 3), thickness, 7, closed), mat)
+  return mesh(
+    g,
+    new T.TubeGeometry(curve, Math.max(24, path.length * 3), thickness, 7, closed),
+    mat,
+  )
 }
 function welt(g, mat, w, d, y, z) {
   const path = []
@@ -121,7 +130,7 @@ function welt(g, mat, w, d, y, z) {
         z + b * (d / 2 - 0.044) + 0.044 * Math.sin(k),
       ])
     }
-  cord(g, mat, path, 0.004, true)
+  return cord(g, mat, path, 0.004, true)
 }
 function feet(parent, w, d) {
   const profile = [
@@ -189,7 +198,11 @@ function wingback(base, top, leaf) {
   feet(base, 0.62, 0.67)
   soft(base, cloth, 0.745, 0.195, 0.781, 0, 0.213, 0, 0.045)
   soft(base, timber, 0.7, 0.028, 0.732, 0, 0.118, 0, 0.012)
-  soft(base, cloth, 0.585, 0.146, 0.654, 0, 0.377, 0.122, 0.048, (x, y, z) => [x * (1 + z * 0.09), y, z])
+  soft(base, cloth, 0.585, 0.146, 0.654, 0, 0.377, 0.122, 0.048, (x, y, z) => [
+    x * (1 + z * 0.09),
+    y,
+    z,
+  ])
   for (const y of [0.331, 0.428]) welt(base, trim, 0.585, 0.644, y, 0.122)
   soft(top, cloth, 0.7, 0.91, 0.14, 0, 0.645, -0.333, 0.063, (x, y, z) => [
     x * (1 + 0.15 * y),
@@ -253,7 +266,7 @@ function sofa(base, top, two = false) {
   for (const side of [-1, 1]) soft(top, fabric, 0.18, 0.429, 0.883, side * 0.928, 0.425, 0, 0.068)
   for (const x of two ? [-0.41, 0.41] : [-0.547, 0, 0.547]) {
     soft(base, fabric, two ? 0.815 : 0.552, 0.166, 0.69, x, 0.367, 0.109, 0.052)
-    welt(base, edge, 0.544, 0.678, 0.416, 0.109)
+    welt(base, edge, two ? 0.805 : 0.544, 0.678, 0.416, 0.109).position.x = x
     soft(top, fabric, two ? 0.826 : 0.568, 0.508, 0.219, x, 0.626, -0.247, 0.072).rotation.x = -0.18
   }
 }
@@ -359,7 +372,9 @@ export function viewerModels(scene) {
         chair = state.points[sofa]
       if (!chair || chair.hide || (fromSeat && state.sofa === sofa && state.seat === seat)) continue
       const id = sofa + '/' + seat
-      const shape = [viewer.height, seatedEye(viewer, chair), chair.w, chair.d, chair.cushion].join('/')
+      const shape = [viewer.height, seatedEye(viewer, chair), chair.w, chair.d, chair.cushion].join(
+        '/',
+      )
       let actor = actors.get(id)
       if (actor?.userData.shape !== shape) {
         if (actor) discard(actor)

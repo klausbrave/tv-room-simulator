@@ -21,7 +21,7 @@ export function position(cam, view) {
   )
   cam.updateProjectionMatrix()
 }
-// Defocus the unmeasured exterior. Only show it when looking through the glazing.
+// Only draw the unmeasured exterior beyond the cutaway in sofa view.
 export function daylight(scene) {
   const env = new T.Group()
   const c = document.createElement('canvas')
@@ -41,28 +41,7 @@ export function daylight(scene) {
     g.addColorStop(p, v)
   ctx.fillStyle = g
   ctx.fillRect(0, 0, c.width, c.height)
-  let state = 4311
-  const random = () => {
-    state = (state * 16807) % 2147483647
-    return state / 2147483647
-  }
-  for (let i = 0; i < 47; i++) {
-    const left = random() * 1536,
-      high = 276 + random() * 112,
-      s = 26 + random() * 73
-    ctx.fillStyle = '#4146357f'
-    ctx.fillRect(left - 1, high, 4, 398 - high)
-    for (let j = 0; j < 108; j++) {
-      let dx = (random() - 0.5) * s,
-        dy = (random() - 0.5) * s
-      ctx.beginPath()
-      ctx.arc(left + dx, high + dy, random() * 11 + 4, 0, Math.PI * 2)
-      ctx.fillStyle = ['#61764a5d', '#62866570', '#d6e19d52', '#4368505f', '#ecea985a', '#f7edc934'][
-        j % 6
-      ]
-      ctx.fill()
-    }
-  }
+  // The gradient is a fallback until the small HDR panorama arrives.
   const tex = new T.CanvasTexture(c)
   tex.colorSpace = T.SRGBColorSpace
   tex.wrapS = T.RepeatWrapping

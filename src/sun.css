@@ -1,0 +1,197 @@
+#panel #tabs {
+  padding: 0 10px;
+  gap: 1px;
+}
+#panel #tabs button {
+  flex: auto;
+  min-width: 0;
+  font-size: clamp(11px, 3.25vw, 13px);
+  padding-inline: 2px;
+}
+#panel #tabs button svg {
+  display: none;
+}
+#tabs button[data-tab='sun']::before {
+  content: '';
+  width: 0.7em;
+  height: 0.7em;
+  display: inline-block;
+  border-radius: 50%;
+  background: #f3ab33;
+  box-shadow: 0 0 0 2px #f3ab3330;
+  margin-right: 2px;
+}
+#solarPanel {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#peakSun {
+  display: block;
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 6px 8px;
+  background: #fff6e2;
+  color: #744207;
+  border-color: #f4d495;
+  min-height: 32px;
+}
+#peakSun:disabled {
+  background: #f4f7fb;
+  color: #435770;
+  border-color: transparent;
+  opacity: 1;
+}
+.sunTime > *,
+.sunPlace > *,
+.sunCompass > * {
+  min-width: 0;
+  width: 100%;
+}
+#solarPanel #sunVisit {
+  width: 100%;
+}
+#solarPanel .row > button {
+  flex: none;
+  font-size: 12px;
+  min-height: 32px;
+}
+#solarPanel h2 {
+  margin: 0;
+}
+#solarPanel input:not([type='range']),
+#solarPanel select {
+  font: inherit;
+  font-weight: 650;
+  min-width: 0;
+  max-width: 100%;
+  background-color: white;
+  border: 1px solid var(--rule);
+  padding: 6px;
+  border-radius: 7px;
+  color: #213758;
+  min-height: 37px;
+}
+#solarPanel button {
+  font-size: 13px;
+}
+#solarPanel small,
+#solarPanel p {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #53627a;
+  margin: 8px 0;
+}
+#sunArc {
+  overflow: hidden;
+  border-radius: 12px;
+  margin: 10px 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+#sunArc:active {
+  cursor: grabbing;
+}
+#sunArc svg {
+  pointer-events: none;
+}
+#sunArc:focus-visible {
+  outline: 3px solid var(--accent);
+}
+#sunPower[aria-pressed='true'] {
+  background-color: #fff4d6;
+  border-color: #ebd28f;
+  color: #674607;
+}
+.sunTime,
+.sunPlace,
+.sunCompass,
+#sunWindows {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1.45fr 0.8fr;
+}
+.sunPlace {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+}
+.sunCompass {
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 11px;
+}
+.sunCompass label {
+  display: flex;
+  justify-content: space-between;
+}
+.sunCompass b {
+  color: var(--accent);
+}
+.sunCompass input {
+  width: 100%;
+  margin: 4px 0 0;
+}
+#sunReadout {
+  text-align: center;
+  color: #40526c;
+  font-weight: 700;
+  margin: 8px auto 10px;
+}
+#sunGlass,
+#sunStatus,
+#sunCustom {
+  margin: 14px 0 10px;
+  border-top: 1px solid var(--rule);
+  padding-top: 11px;
+}
+#sunWindows {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
+}
+#sunWindows button {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+#sunWindows span {
+  color: #158067;
+  font-size: 11px;
+  margin-left: 3px;
+}
+#sunWindows button[aria-pressed='true'] {
+  background: #edf0f6;
+}
+#sunWindows [aria-pressed='true'] span {
+  color: #52627b;
+}
+#sunCustom label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+}
+#sunCustom input,
+#sunCustom select {
+  width: 67%;
+}
+#sunPreview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+#sunPreview strong {
+  font-size: 16px;
+}
+#sunResult {
+  margin: 7px 0;
+  font-size: 12px;
+}
+#solarPanel details {
+  margin-top: 14px;
+}
+#solarPanel summary {
+  cursor: pointer;
+  font-weight: bold;
+}

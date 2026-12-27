@@ -6,6 +6,7 @@ import {
   gridRows,
   advice,
   audienceSize,
+  switchEighth,
   suggest,
 } from './sightlines.js'
 import { chairPlaces, placeName, useSeat, setEye, cushionHeight } from './seats.js'
@@ -31,7 +32,8 @@ function sideProfile(s, r, panel) {
     centre = y(s.centre),
     tilt = r.m.tilt
   const color = grades[Math.abs(tilt) > 22 ? 2 : Math.abs(tilt) > 15 ? 1 : 0]
-  const label = angle(Math.abs(tilt)) + (Math.abs(tilt) < 0.05 ? ' level' : tilt > 0 ? ' up' : ' down')
+  const label =
+    angle(Math.abs(tilt)) + (Math.abs(tilt) < 0.05 ? ' level' : tilt > 0 ? ' up' : ' down')
   const seat = y(s.points[r.sofa].y + cushionHeight(r.sofa, s.points[r.sofa]))
   return `<svg viewBox="0 0 300 121" role="img" aria-label="Seat ${r.number} at ${cm(r.eye)}, screen centre at ${cm(s.centre)}, ${label}">
   <text x="9" y="15" font-weight="750">Seat ${r.number} · ${label}</text>
@@ -49,7 +51,8 @@ function sideProfile(s, r, panel) {
   <text x="9" y="116">Eyes at ${cm(r.eye)}</text><text x="291" y="116" text-anchor="end">${m(r.m.flat)} along floor</text>
  </svg>`
 }
-const esc = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const esc = (v) =>
+  String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const fill = (id, t) => {
   const e = $(id)
   if (e.textContent !== t) e.textContent = t
@@ -67,7 +70,10 @@ export function drawViews(s, data, panel, xy, flat) {
   const arc = (fov, limit = 35) =>
     Array.from({ length: 29 }, (_, i) => {
       const theta = (i / 14 - 1) * limit
-      return xy(add(focus.m.target, vec(t.a + theta), imageRadius(panel, fov, theta)), flat ? 0 : 0.016)
+      return xy(
+        add(focus.m.target, vec(t.a + theta), imageRadius(panel, fov, theta)),
+        flat ? 0 : 0.016,
+      )
     })
   let out = '<g class="viewmap">'
   const polygon = (pts, col, alpha, stroke = 'none') =>
@@ -189,6 +195,7 @@ export function viewingPanel({
   const panel = $('sightStudy')
   panel.innerHTML = `
   <div class="study-head"><h2>Seat check</h2><select id="studySize" aria-label="TV diagonal"></select></div>
+  <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
   <div id="layoutChoices" role="group" aria-label="Load an eight-person example">
     <button data-group="audience" title="Reset to eight viewers in a U-shape">65″ U-shape</button>
     <button data-group="staggered" title="Reset to two staggered rows">65″ rows</button>
@@ -262,8 +269,13 @@ export function viewingPanel({
   for (const b of choices) b.onclick = () => loadGroup(b.dataset.group)
   $('groupStudy').hidden = !sample
   $('compareChair').onclick = () => {
-    const name = state().preset === 'clear' ? 'arc' : 'clear'
-    loadGroup(name, 8, mode)
+    let moved = false
+    act(() => {
+      moved = switchEighth(state(), W, D)
+    })
+    if (moved) reset()
+    else
+      fill('chairCaption', 'The other place must be free, with space to shift the loveseat 5 cm.')
   }
   $('openStudy').onclick = () => showTab('study')
   $('quickStudy').onclick = () => showTab('study')
@@ -318,7 +330,9 @@ export function viewingPanel({
         ' ' +
         dist +
         '. ' +
-        (data.good === n ? n + ' seats still in range.' : n + ' → ' + data.good + ' seats in range.') +
+        (data.good === n
+          ? n + ' seats still in range.'
+          : n + ' → ' + data.good + ' seats in range.') +
         ' Undo to compare.',
     )
   }
@@ -368,8 +382,8 @@ export function viewingPanel({
     fill(
       'chairCaption',
       clear
-        ? 'Load the 77″ arc with viewer 8 in the wingback.'
-        : 'Load the 77″ arc with viewer 8 on the loveseat, 5 cm farther back.',
+        ? 'Return viewer 8 to the rear chair and shift the loveseat 5 cm forward.'
+        : 'Move viewer 8 to the loveseat and shift it 5 cm back.',
     )
     fill('audienceSummary', good + ' of ' + rows.length + ' in range')
     fill(
@@ -428,7 +442,8 @@ export function viewingPanel({
       [r.m.tilt < 0 ? 'Down' : 'Up', angle(Math.abs(r.m.tilt)), Math.abs(r.m.tilt) > 15],
     ]
       .map(
-        ([k, v, warn]) => '<span>' + k + '<b class="' + (warn ? 'warn' : '') + '">' + v + '</b></span>',
+        ([k, v, warn]) =>
+          '<span>' + k + '<b class="' + (warn ? 'warn' : '') + '">' + v + '</b></span>',
       )
       .join('')
     const screenMask = $('coveredView')
@@ -496,7 +511,9 @@ export function viewingPanel({
     $('makerTip').innerHTML =
       '<a target="_blank" rel="noreferrer" href="' +
       spec.link +
-      '">Samsung ' +
+      '">' +
+      (spec.brand || 'Samsung') +
+      ' ' +
       spec.model +
       ' ↗</a> · ' +
       cm(spec.w) +

@@ -1,0 +1,190 @@
+#planningStart {
+  padding: 11px 12px 13px;
+  background: #eef3ff;
+  border: 1px solid #dce4f3;
+  border-radius: 12px;
+  margin-bottom: 17px;
+}
+#roomIdentity {
+  display: block;
+  font-size: 12px;
+  color: #415476;
+  margin-bottom: 8px;
+}
+#planningStart > div,
+.choiceOptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+#planningStart button,
+#roomLayouts {
+  font-size: 12px;
+  padding: 6px;
+  color: #2b49b4;
+}
+#roomLayouts {
+  width: 100%;
+  margin-bottom: 14px;
+}
+#planningStart #measureRoom,
+#optionsPanel button[data-arrange] {
+  background: #324ccc;
+  color: #fff;
+  border: 1px solid #324ccc;
+}
+#optionsPanel {
+  width: min(730px, 96vw);
+  padding: 22px;
+  border: none;
+  border-radius: 16px;
+  margin: auto;
+  color: #192640;
+  font-size: 14px;
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+#optionsPanel::backdrop {
+  background: #172035a8;
+}
+#optionsPanel h2 {
+  font-size: 21px;
+}
+#optionsPanel > .row:first-child {
+  position: sticky;
+  top: -12px;
+  background: white;
+  z-index: 2;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6ebf3;
+}
+#optionsPanel h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+#optionsPanel p,
+#optionsPanel summary {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 10px;
+  color: #505e76;
+}
+#optionsPanel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#optionsPanel button {
+  font-size: 13px;
+}
+#optionsClose {
+  flex: none;
+}
+.choiceTools,
+.choiceActions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.choiceTools button {
+  flex: auto;
+}
+.choiceOptions {
+  margin: 12px 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.choiceOptions select,
+.choiceOptions input {
+  font: inherit;
+  font-size: 14px;
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 38px;
+  color: #14223a;
+  background: white;
+  border: 1px solid #bdc9de;
+  border-radius: 7px;
+  padding: 5px;
+  margin-top: 4px;
+}
+.choiceOptions label {
+  min-width: 0;
+}
+#choices article {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  gap: 17px;
+  align-items: center;
+  border-top: 1px solid #ccd6e5;
+  padding: 15px 0;
+}
+#choices article:first-child {
+  background: #f3f7ff;
+  border-radius: 12px;
+  padding: 13px;
+  border: none;
+}
+#choices article:first-child + article {
+  border: 0;
+}
+#choices .tvMini {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  max-height: 168px;
+}
+.choiceInfo b {
+  font-size: 14px;
+  color: #07635a;
+}
+#choices button[aria-pressed='true'] {
+  background: #dbe6ff;
+  color: #24439c;
+}
+#shoppingList {
+  font-family: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f7f4ed;
+  padding: 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  margin: 10px 0;
+  user-select: text;
+}
+@media (max-width: 580px) {
+  #optionsPanel {
+    padding: 12px;
+    font-size: 13px;
+  }
+  #optionsPanel button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  #optionsPanel h2 {
+    font-size: 18px;
+  }
+  .choiceTools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #choices article {
+    grid-template-columns: 26% 1fr;
+    gap: 10px;
+  }
+  #optionsPanel .choiceInfo p {
+    font-size: 12px;
+  }
+  #optionsPanel h3 {
+    font-size: 14px;
+  }
+  .choiceActions {
+    gap: 4px;
+  }
+  #choices article:first-child {
+    padding: 10px;
+  }
+}
