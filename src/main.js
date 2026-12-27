@@ -491,6 +491,10 @@ export async function start() {
   sun.shadow.normalBias = 0.004
   sun.shadow.bias = -0.00008
   sun.shadow.radius = 4
+  // The shadow atlas is in light space. Zoom, film playback and camera-only
+  // moves can reuse it while the sun, blockers and cutaway stay the same.
+  sun.shadow.autoUpdate = false
+  let lastShadowView, lastShadowFrame
   const fill = new T.HemisphereLight(0xfffcf5, 0xf2e6d5, 1.52)
   scene.add(sun, sun.target, fill)
 
@@ -698,6 +702,7 @@ export async function start() {
     if (inspection && (inspection !== s.selected || P(s.selected).hide || mode !== '3d')) fit()
   }
   function sync() {
+    sun.shadow.needsUpdate = true
     if (tab === 'study' && s.people.length && !occupant(s))
       useSeat(s, s.people[0].sofa, s.people[0].seat)
     refreshSeats()
@@ -863,6 +868,21 @@ export async function start() {
     fill.intensity = inRoom ? 1.08 : 1.52
     renderer.toneMappingExposure = tour ? 1.07 : 0.97
     drawSun(s, spec(), cut, mode, sunFrame, inspection)
+    const shadowView = [
+      mode,
+      inspection,
+      tour,
+      showTV,
+      cut.back,
+      cut.right,
+      cut.front,
+      cut.left,
+    ].join('|')
+    if (lastShadowView !== shadowView || lastShadowFrame !== sunFrame || tour) {
+      sun.shadow.needsUpdate = true
+      lastShadowView = shadowView
+      lastShadowFrame = sunFrame
+    }
     if (sunFrame && mode === '3d') {
       const l = sunFrame.light
       const t = clamp((l.alt + 7) / 17, 0, 1)
