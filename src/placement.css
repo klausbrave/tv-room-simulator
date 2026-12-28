@@ -1,0 +1,145 @@
+/* Deliberate edit handles stay separate from the orbit surface. */
+#itemTools {
+  position: absolute;
+  z-index: 4;
+  width: min(240px, calc(100% - 16px));
+  padding: 4px 7px 6px;
+  background: #fffffffa;
+  color: var(--ink);
+  border: 1px solid #c6ceeb;
+  border-radius: 15px;
+  box-shadow:
+    0 8px 25px #0a194526,
+    0 2px 5px #0e1d451c;
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+#space #itemTools button {
+  min-height: 35px;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #223750;
+  background: #f0f3f9;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  box-shadow: none;
+  padding: 5px 7px;
+  gap: 5px;
+  touch-action: none;
+}
+#space #itemTools button:hover,
+#space #itemTools button[aria-expanded='true'] {
+  color: #213dbb;
+  background: #e3e9ff;
+}
+#space #itemTools svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.itemHeading,
+.itemHandles,
+#itemSteps {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.itemHeading {
+  margin: 0 0 3px 5px;
+}
+.itemHeading strong {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 800;
+}
+#space #itemTools .itemHeading button {
+  min-height: 28px;
+  padding: 3px 5px;
+  color: #344cbd;
+  background: transparent;
+}
+#space #itemTools .itemHeading button:hover {
+  background: #eff2fe;
+}
+#space #itemTools #itemDone {
+  min-width: 30px;
+  background: #edf1fe;
+}
+#space #itemTools #itemDone svg {
+  stroke-width: 2.6;
+}
+#itemTools .itemHandles button {
+  flex: auto;
+  cursor: ew-resize;
+}
+#space #itemTools #moveGrip {
+  cursor: move;
+  color: white;
+  background: var(--accent);
+  min-width: 75px;
+}
+#space #itemTools.mounted #moveGrip {
+  cursor: grab;
+}
+#space #itemTools #moveGrip:hover {
+  background: #2542bc;
+}
+#space #itemTools #liftGrip {
+  cursor: ns-resize;
+}
+#space #itemTools .itemHandles .holding {
+  background: #223663;
+  color: white;
+}
+#itemTools.mounted .lucide-move,
+#itemTools:not(.mounted) .lucide-move-horizontal {
+  display: none;
+}
+#itemTools.mounted .lucide-move-horizontal,
+#itemTools.mounted [data-step='left'] span,
+#itemTools.mounted [data-step='right'] span {
+  transform: rotate(var(--slide-angle, 0deg));
+}
+#itemTools output {
+  font-size: 12px;
+  font-weight: 750;
+  color: inherit;
+  margin: 0;
+}
+#handleTip {
+  color: #51627e;
+  font-size: 11px;
+  text-align: center;
+  margin-top: 4px;
+  line-height: 16px;
+}
+#itemSteps {
+  margin-top: 5px;
+}
+#itemTools #handleTip.locked {
+  color: #9a4315;
+  font-weight: 700;
+}
+#space #itemTools button:disabled {
+  cursor: default;
+}
+#space #itemTools #itemSteps button {
+  flex: 1;
+  font-size: 16px;
+  padding: 0;
+}
+@media (pointer: coarse) {
+  #space #itemTools button {
+    min-height: 42px;
+  }
+  #space #itemTools .itemHeading button {
+    min-height: 32px;
+    min-width: 36px;
+  }
+}

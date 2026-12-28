@@ -108,7 +108,7 @@
       <canvas
         id="stageGL"
         tabindex="0"
-        aria-label="W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Drag to look in Walk. Escape returns to the previous view. Drag furniture in 3D or plan."
+        aria-label="Drag to orbit in 3D, pan in plan or look around in Walk. Select an item to reveal its move and rotate handles. W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Escape finishes editing or returns from Walk."
       ></canvas>
       <svg id="guides" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="roomCompass" role="img" aria-label="Room orientation">
@@ -133,15 +133,31 @@
         <button data-move="KeyE" aria-label="Raise eye height">Up</button>
         <button data-move="KeyQ" aria-label="Lower eye height">Down</button>
       </div>
-      <button
-        id="grip"
-        hidden
-        aria-label="Rotate selected furniture"
-        title="Drag to rotate, click for a quarter-turn"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" /></svg>
-      </button>
-      <output id="turnAngle" hidden></output>
+      <section id="itemTools" hidden aria-labelledby="itemName">
+        <div class="itemHeading">
+          <strong id="itemName"></strong>
+          <button id="itemInspect">Inspect</button>
+          <button id="itemDone" aria-label="Done editing" title="Done (Esc)"><i data-lucide="check"></i></button>
+        </div>
+        <div class="itemHandles">
+          <button id="moveGrip" aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip">
+            <i data-lucide="move"></i><i data-lucide="move-horizontal"></i><span>Move</span>
+          </button>
+          <button id="grip" aria-describedby="handleTip" title="Drag left or right to rotate. Click to turn 90°.">
+            <i data-lucide="rotate-cw"></i>Rotate <output id="turnAngle"></output>
+          </button>
+          <button id="liftGrip" aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag up or down to set the TV centre height. Click for fine adjustments.">
+            <i data-lucide="move-vertical"></i>Height <output id="liftValue"></output>
+          </button>
+        </div>
+        <div id="itemSteps" hidden>
+          <button data-step="left" aria-label="Move left"><span>←</span></button>
+          <button data-step="up" aria-label="Move up">↑</button>
+          <button data-step="down" aria-label="Move down">↓</button>
+          <button data-step="right" aria-label="Move right"><span>→</span></button>
+        </div>
+        <div id="handleTip"></div>
+      </section>
 
       <div id="topbar">
         <label class="selectBox"
@@ -320,7 +336,7 @@
             ><button data-audio="pair">Stereo</button>
           </div>
           <p>
-            Try a soundbar under the screen or drag two speakers into place in the room or floor plan.
+            Try a soundbar under the screen or select each speaker and drag its Move handle.
           </p>
           <div id="roomTone"></div>
           <div id="waveOptions">
@@ -334,7 +350,7 @@
                 ><input type="range" id="forward" min="0" max="200" />
               </div>
               <small
-                >Sliders reset the pair symmetrically, within the room. Drag each speaker for a custom
+                >Sliders reset the pair symmetrically, within the room. Select each speaker for a custom
                 position.</small
               >
             </div>
@@ -499,7 +515,7 @@
                 ><button id="align" title="Rotate parallel to the closest wall direction">Align</button>
               </div>
               <small id="rotateHelp"
-                >Drag the round handle to rotate or tap for 90°. Wall snap aligns within 6°. Hold Shift
+                >Select an item, then drag Rotate or tap it for 90°. Wall snap aligns within 6°. Hold Shift
                 to rotate freely or use Align for an exact wall angle.</small
               >
               <small>Position is measured from the top left of the 2D plan.
@@ -545,7 +561,8 @@
         <details>
           <summary>How to read this study</summary>
           <p>
-            Drag furniture in either room view. Drag empty space to orbit in 3D. Sofa view looks directly
+            Drag to orbit in 3D or pan in the plan. Select an item and drag its Move or Rotate handle.
+            For a wall-mounted TV, drag Slide along the wall and Height up or down. Sofa view looks directly
             at the screen with a fixed horizontal camera angle. The view shows relative size, not
             life-size pixels.
           </p>

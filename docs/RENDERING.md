@@ -36,8 +36,11 @@ Run the usual `npm ci`, `npm test` and `npm run build` first. For the optional G
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
+node scripts/interaction-review.cjs
 node scripts/render-review.cjs
 ```
+
+The [interaction review](../scripts/interaction-review.cjs) starts a fresh browser profile and the default sample lounge. It checks that camera drags starting on the bookcase and sofa leave the layout alone. It also checks selection, cancellation while the mouse is held, rotation, undo and redo, independent TV slide and height adjustments, and saving and reloading a room in feet and inches. The pick coordinates depend on the starting camera and sample layout.
 
 Set `CHROME_BIN` to test an existing Chrome installation. The [review script](../scripts/render-review.cjs) starts a loopback-only Vite instance with a temporary camera hook. It uses the furnished sample. The built app contains no test hook.
 

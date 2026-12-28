@@ -29,6 +29,11 @@ import {
   createIcons,
   Ruler,
   ChevronDown,
+  Move,
+  MoveHorizontal,
+  MoveVertical,
+  RotateCw,
+  Check,
   Box,
   Scan,
   Sofa,
@@ -68,6 +73,8 @@ import { bindSeating } from './seating-panel.js'
 import './seating.css'
 import { sizes, panel } from './geometry.js'
 import { soundScene, registerSpeakers, speakers, positionPair } from './sound.js'
+import { sceneTaps, slideDistance, heightChange, wallDirection } from './gestures.js'
+import { placementTools } from './placement.js'
 import { pointerNDC, startLook, dragLook } from './pointer.mjs'
 import { groupLayout, groupExamples, fitAtAngle } from './sightlines.js'
 import { device, byModel } from './models.js'
@@ -78,6 +85,11 @@ createIcons({
   icons: {
     Ruler,
     ChevronDown,
+    Move,
+    MoveHorizontal,
+    MoveVertical,
+    RotateCw,
+    Check,
     Users,
     Box,
     Scan,
@@ -402,21 +414,13 @@ export async function start() {
   let pan = [0, 0],
     viewData
   const canvas = $('stageGL'),
-    area = $('space'),
-    grip = $('grip'),
-    turnAngle = $('turnAngle')
+    area = $('space')
   let snap = true,
     yawEditing = false,
     shiftHeld = false,
     keyboardYaw = false
-  let flashedItem, flashTimer
   function confirmTurn() {
-    flashedItem = s.selected
-    clearTimeout(flashTimer)
-    flashTimer = setTimeout(() => {
-      flashedItem = null
-      schedule()
-    }, 850)
+    if (!inside() && !inspection && !placement.active) placement.select(s.selected)
     schedule()
   }
   const aligned = (o) => Math.abs(o.a - Math.round(o.a / 90) * 90) < 1e-7
@@ -442,6 +446,37 @@ export async function start() {
   let northReference = false,
     walkReturn = '3d',
     barriers = []
+  const taps = sceneTaps()
+  const placement = placementTools({
+    limits() {
+      const [start, finish] = solids[s.side]
+      const [min, max] = heightLimits()
+      const value = ['left', 'right'].includes(s.side) ? tv().z : tv().x
+      return {
+        room: finish - start - tv().w,
+        near: value - start - tv().w / 2,
+        far: finish - value - tv().w / 2,
+        low: s.height <= min / 100 + 1e-7,
+        high: s.height >= max / 100 - 1e-7,
+      }
+    },
+    refresh() {
+      placement.update(s, label(s.selected), !inspection && !inside())
+      movementHint()
+      schedule()
+    },
+    done() {
+      placement.select(null)
+      canvas.focus({ preventScroll: true })
+    },
+    inspect,
+    books: demo ? () => $('books').click() : null,
+    start: startEdit,
+    move: dragEdit,
+    end: endEdit,
+    turn: (by, free) => act(() => rotate(P(s.selected).a + by, free)),
+    step: nudge,
+  })
   const fittedEye = new T.Vector3()
   function travel(step) {
     walkStep(seat.position, step, dims, barriers)
@@ -555,12 +590,17 @@ export async function start() {
     }
     $('fit').textContent = 'Fit'
     $('hint2').textContent =
-      mode === '2d'
-        ? tab === 'study'
-          ? 'Select a number · Drag a seat or the TV · Scroll to zoom'
-          : 'Drag to move  ·  Right-drag to pan  ·  Scroll to zoom'
-        : (mode === 'seat' ? 'Drag to look' : 'Drag to orbit or move furniture') +
-          '  ·  WASD to walk'
+      mode === 'seat'
+        ? 'Drag to look · WASD to walk'
+        : placement.active
+          ? 'Drag the room to ' +
+            (mode === '2d' ? 'pan' : 'orbit') +
+            ' · Select empty space to finish'
+          : mode === '2d'
+            ? tab === 'study'
+              ? 'Select a seat or TV · Drag to pan'
+              : 'Drag to pan · Select an item to edit'
+            : 'Drag to orbit · Select an item to edit · WASD to walk'
   }
   function resetWalk() {
     northReference = false
@@ -903,6 +943,7 @@ export async function start() {
     if (!raf) raf = requestAnimationFrame(render)
   }
   function fit() {
+    if (placement.active) placement.select(null)
     inspection = false
     resetWalk()
     planScale = 1
@@ -1177,9 +1218,6 @@ export async function start() {
     amber = '#b64d10',
     ink = '#242e43'
   function overlay() {
-    const selected = P(s.selected)
-    grip.hidden = !!inspection || inside() || selected.hide || (s.selected === 'tv' && s.wall)
-    turnAngle.hidden = grip.hidden || !(drag?.turn || yawEditing || flashedItem === s.selected)
     if (inspection || mode === 'walk' || (mode === 'seat' && (!versus || metrics.behind))) {
       $('guides').innerHTML = ''
       return
@@ -1345,18 +1383,77 @@ export async function start() {
       const edge = (x) => xy(local(p, x, -p.d / 2), p.h)
       line(edge(-p.w * 0.5), edge(p.w * 0.5), backed ? green : amber, 5)
     }
-    if (!sel.hide) {
-      let y = s.selected === 'tv' && s.wall ? s.centre : sel.y + 0.03
-      const pts = [
+    if (placement.active) {
+      const mounted = s.selected === 'tv' && s.wall
+      const corners = [
         [-1, -1],
         [1, -1],
         [1, 1],
         [-1, 1],
-      ].map(([u, w]) => xy(local(sel, u * (sel.w / 2 + 0.04), w * (sel.d / 2 + 0.04)), y))
+      ].map(([u, v]) => local(sel, u * (sel.w / 2 + 0.025), v * (sel.d / 2 + 0.025)))
+      const floor = corners.map((q) => xy(q, sel.y + 0.015))
+      const above = corners.map((q) => xy(q, mounted ? sel.h : sel.y + sel.h))
+      const pts = mounted && !flat ? [floor[3], floor[2], above[2], above[3]] : floor
       shape(pts, green, 0.035, green, 2)
       for (const pt of pts) dotAt(pt, green, 3)
       if (s.selected !== 'tv' && sofas.includes(s.selected))
         line(xy(pos(sel), 0.54), xy(local(sel, 0, 0.62), 0.54), green, 3)
+      const project = floor.concat(above)
+      const x = project.map((q) => q[0]),
+        y = project.map((q) => q[1])
+      const leader = placement.place(
+        {
+          left: Math.min(...x),
+          right: Math.max(...x),
+          top: Math.min(...y),
+          bottom: Math.max(...y),
+          highAnchor: project.reduce((a, b) => (a[1] < b[1] ? a : b)),
+          lowAnchor: project.reduce((a, b) => (a[1] > b[1] ? a : b)),
+        },
+        width,
+        height,
+        mounted ? wallAxis().axis : null,
+      )
+      if (leader) {
+        line(...leader, green, 1.5, '', 0.85)
+        dotAt(leader[1], green, 3)
+      }
+      if (mounted && !flat && leader) {
+        // Measure to the centre of the panel from the same point on the floor.
+        const marks = [-1, 1]
+          .map((dir) => {
+            const q = local(sel, (dir * sel.w) / 2, sel.d / 2)
+            return [xy(q, s.centre), xy(q, 0)]
+          })
+          .sort((a, b) => a[0][0] - b[0][0])
+        const dir = marks[1][0][0] < width - 100 ? 1 : -1
+        const [edge, base] = marks[dir === 1 ? 1 : 0]
+        const x = edge[0] + dir * 13
+        if (base[1] - edge[1] > 15 && x > 0 && x < width) {
+          for (const [stroke, w] of [
+            ['#ffffff', 3.5],
+            [green, 1.5],
+          ]) {
+            line([x, base[1]], [x, edge[1]], stroke, w)
+            line(edge, [x + dir * 5, edge[1]], stroke, w)
+            line([x - 5, base[1]], [x + 5, base[1]], stroke, w)
+          }
+          text([x + dir * 39, (edge[1] + base[1]) / 2], units.length(s.centre, 1), green)
+        }
+      }
+      if (flat && drag?.kind === 'turn' && aligned(sel)) {
+        const vertical = Math.abs(vec(sel.a)[0]) > 0.5
+        const ends = vertical
+          ? [
+              [sel.x, 0],
+              [sel.x, D],
+            ]
+          : [
+              [0, sel.z],
+              [W, sel.z],
+            ]
+        line(xy(ends[0]), xy(ends[1]), green, 1.6, '5 5', 0.85)
+      }
     }
     if (flat) {
       line(xy(local(t, -spec().w / 2, 0.02)), xy(local(t, spec().w / 2, 0.02)), '#e9924f', 5)
@@ -1376,47 +1473,6 @@ export async function start() {
       dotAt(a, color, 3)
       dotAt(eye, color)
       text([(a[0] + eye[0]) / 2, (a[1] + eye[1]) / 2], distanceText(m.dist), color, 12)
-    }
-    if (!grip.hidden) {
-      // Extend a stem from the front edge, keeping the grip a usable size at any zoom.
-      const y = turnPlane(sel),
-        centre = xy(pos(sel), y),
-        edge = xy(local(sel, 0, sel.d / 2), y)
-      const d = delta(edge, centre),
-        len = Math.hypot(...d)
-      const out = add(edge, d, 32 / Math.max(0.001, len))
-      const x = clamp(out[0], 20, width - 20),
-        z = clamp(out[1], 20, height - 20)
-      grip.hidden = centre[0] < 0 || centre[0] > width || centre[1] < 0 || centre[1] > height
-      if (!grip.hidden) {
-        line(edge, [x, z], ink, 2)
-        grip.style.left = x + 'px'
-        grip.style.top = z + 'px'
-      }
-      if (!turnAngle.hidden) {
-        turnAngle.textContent = angleLabel(sel)
-        turnAngle.classList.toggle('aligned', aligned(sel))
-        turnAngle.style.left = clamp(centre[0], 65, width - 65) + 'px'
-        const pad =
-          (Math.hypot(sel.w, sel.d) * height * cam.zoom) / (2 * (cam.top - cam.bottom)) + 27
-        const above = Math.min(centre[1] - pad, z - 39)
-        const below = Math.max(centre[1] + pad, z + 39)
-        turnAngle.style.top =
-          clamp(above >= 65 || below > height - 20 ? above : below, 65, height - 20) + 'px'
-        if (flat && aligned(sel)) {
-          const vertical = Math.abs(vec(sel.a)[0]) > 0.5
-          const ends = vertical
-            ? [
-                [sel.x, 0],
-                [sel.x, D],
-              ]
-            : [
-                [0, sel.z],
-                [W, sel.z],
-              ]
-          line(xy(ends[0]), xy(ends[1]), green, 1.6, '5 5', 0.85)
-        }
-      }
     }
     $('guides').innerHTML = content
   }
@@ -1802,7 +1858,8 @@ export async function start() {
     $('lines').setAttribute('aria-pressed', String(showLines))
     $('spin').hidden = $('snap').hidden = inside() || wall || o.hide
     $('snap').setAttribute('aria-pressed', String(snap))
-    grip.setAttribute('aria-label', 'Rotate ' + label(s.selected) + ' · ' + angleLabel(o))
+    placement.update(s, label(s.selected), !inspection && !inside())
+    $('rotateHelp').hidden = wall
     $('look').hidden = $('versus').hidden = mode !== 'seat'
     $('versus').setAttribute('aria-pressed', String(versus))
     $('look').textContent = straight ? 'Look at TV' : 'Look straight'
@@ -1925,6 +1982,9 @@ export async function start() {
       $('tuning').textContent = 'Seat fitted to ' + target + '°. Check doorways and walking space.'
     }
   function setMode(name) {
+    if (drag?.kind) return
+    taps.cancel()
+    if (name !== mode) placement.select(null)
     if (document.pointerLockElement === canvas) document.exitPointerLock()
     if (name === 'walk' && mode !== 'walk' && !tour) walkReturn = mode
     const fromSofa = name === 'walk' && mode === 'seat' && !tour
@@ -2383,10 +2443,16 @@ export async function start() {
       align(true)
       if (mode === '3d') fit()
     })
+  function editSelected() {
+    if (!inside() && !inspection && !P(s.selected).hide) placement.select(s.selected)
+  }
   $('object').onchange = () => {
     s.selected = $('object').value
     sync()
+    editSelected()
   }
+  for (const b of all('[data-furnish], [data-wall]')) b.addEventListener('click', editSelected)
+  $('which').addEventListener('change', editSelected)
   $('hide2').onclick = () => togglePiece(s.selected)
   $('preset').onchange = (e) => {
     if (!e.target.value) return
@@ -2594,8 +2660,13 @@ export async function start() {
       setMode(walkReturn)
       return
     }
-    if (drag?.turn) {
-      if (e.key === 'Escape') grip.releasePointerCapture(drag.id)
+    if (drag?.kind) {
+      if (e.key === 'Escape') placement.cancel()
+      return
+    }
+    if (e.key === 'Escape' && placement.active) {
+      placement.select(null)
+      canvas.focus({ preventScroll: true })
       return
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -2614,22 +2685,21 @@ export async function start() {
       sync()
       return
     }
-    const shift = mode === 'walk' ? (e.shiftKey ? 0.1 : 0.01) : units.nudge(e.shiftKey)
-    const q = {
-      ArrowLeft: [-shift, 0],
-      ArrowRight: [shift, 0],
-      ArrowUp: [0, -shift],
-      ArrowDown: [0, shift],
-    }[e.key]
-    if (q) {
+    const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[
+      e.key
+    ]
+    if (direction && (mode === 'walk' || placement.visible)) {
       e.preventDefault()
       if (mode === 'walk') {
-        turnHead(seat, q[0] * 1800, q[1] * 1800, height)
+        const step = e.shiftKey ? 180 : 18
+        turnHead(
+          seat,
+          direction === 'left' ? -step : direction === 'right' ? step : 0,
+          direction === 'up' ? -step : direction === 'down' ? step : 0,
+          height,
+        )
         schedule()
-        return
-      }
-      const p = P(s.selected)
-      act(() => move(p.x + q[0], p.z + q[1]))
+      } else nudge(direction, e.shiftKey)
     }
   }
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -2638,56 +2708,186 @@ export async function start() {
     ray.setFromCamera(pointerNDC(e, canvas.getBoundingClientRect()), cam)
     return ray.ray.intersectPlane(plane, new T.Vector3())
   }
-  const turnPlane = (o) => (mode === '2d' ? 0 : o.y + o.h / 2)
-  function bearing(e, o) {
-    const hit = intersect(e, turnPlane(o))
-    if (!hit || Math.hypot(hit.x - o.x, hit.z - o.z) < 0.025) return null
-    return Math.atan2(hit.x - o.x, hit.z - o.z) * deg
+  // All object writes start on an explicit handle. Ray casting on the
+  // canvas chooses a target only after the pointer has been released.
+  function wallAxis() {
+    const along = ['left', 'right'].includes(s.side) ? 'z' : 'x'
+    const from = V(pos(tv()), s.centre),
+      to = from.clone()
+    to[along] += 1
+    from.project(cam)
+    to.project(cam)
+    const axis = [((to.x - from.x) * width) / 2, ((from.y - to.y) * height) / 2]
+    return { along, axis }
   }
-  grip.onpointerdown = (e) => {
-    if (drag || e.button !== 0) return
-    const start = bearing(e, P(s.selected))
-    if (start === null) return
+  function nudge(direction, large) {
+    if (!placement.active || inside() || inspection || drag) return
+    const horizontal = direction === 'right' ? 1 : direction === 'left' ? -1 : 0
+    const vertical = direction === 'up' ? 1 : direction === 'down' ? -1 : 0
+    const d = units.nudge(large)
+    act(() => {
+      const p = P(s.selected)
+      if (s.selected === 'tv' && s.wall) {
+        if (vertical) s.height += d * vertical
+        if (horizontal) {
+          const { along, axis } = wallAxis()
+          p[along] += d * horizontal * wallDirection(axis).sign
+        }
+      } else {
+        const right = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize()
+        move(
+          p.x + d * (right.x * horizontal + right.z * vertical),
+          p.z + d * (right.z * horizontal - right.x * vertical),
+        )
+      }
+    })
+  }
+  function startEdit(kind, e) {
+    if (drag || !placement.visible || inside() || inspection) return false
+    const origin = intersect(e)
+    if (!origin && kind === 'move' && !(s.wall && s.selected === 'tv')) return false
     stopMovement()
-    drag = { id: e.pointerId, turn: true, before: clone(s), x: e.clientX, y: e.clientY, start }
+    taps.cancel()
+    const scale = (height * cam.zoom) / (cam.top - cam.bottom)
+    const wall = s.wall && s.selected === 'tv'
+    drag = {
+      id: e.pointerId,
+      kind,
+      before: clone(s),
+      origin,
+      scale,
+      wall: wall ? wallAxis() : null,
+      x: e.clientX,
+      y: e.clientY,
+      vertical: Math.abs(cam.matrixWorld.elements[5]) * scale,
+    }
     controls.enabled = false
-    grip.setPointerCapture(e.pointerId)
-    schedule()
+    return true
   }
-  grip.onpointermove = (e) => {
-    if (!drag?.turn || drag.id !== e.pointerId) return
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return
-    const origin = drag.before.points[drag.before.selected],
-      now = bearing(e, origin)
-    if (now === null) return
+  function dragEdit(e) {
+    if (!drag?.kind || drag.id !== e.pointerId) return
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    if (!drag.moved && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 6 : 3)) return
+    const { before, kind, wall, scale } = drag,
+      origin = before.points[before.selected]
     drag.moved = true
-    rotate(origin.a + now - drag.start, e.shiftKey, origin)
+    if (kind === 'turn') {
+      // A screen-space dial remains usable even with the camera edge-on.
+      const delta = Math.round(dx * (e.pointerType === 'touch' ? 1.5 : 1))
+      rotate(origin.a - delta, e.shiftKey, origin)
+    } else if (kind === 'lift') {
+      const next = before.height + heightChange(dy, drag.vertical, scale)
+      s.height = dy === 0 ? before.height : units.fromShort(units.shortNumber(next))
+    } else if (wall) {
+      const next = origin[wall.along] + slideDistance(dx, dy, wall.axis, scale)
+      tv()[wall.along] = round(next)
+    } else {
+      const q = intersect(e)
+      if (!q) return
+      move(round(origin.x + q.x - drag.origin.x), round(origin.z + q.z - drag.origin.z))
+    }
     sync()
   }
-  grip.onpointerup =
-    grip.onpointercancel =
-    grip.onlostpointercapture =
-      (e) => {
-        if (!drag?.turn || drag.id !== e.pointerId) return
-        const { before, moved } = drag
-        drag = null
-        controls.enabled = mode === '3d'
-        if (e.type !== 'pointerup') {
-          s = before
-          sync()
-          return
-        }
-        if (!moved) rotate(P(s.selected).a - 90, e.shiftKey)
-        sync()
-        record(before)
-        confirmTurn()
-      }
-  grip.onclick = (e) => {
-    if (e.detail === 0) $('quarter').click()
+  function endEdit(e) {
+    if (!drag?.kind || drag.id !== e.pointerId) return false
+    const { before, moved } = drag
+    drag = null
+    controls.enabled = mode === '3d'
+    if (e.type !== 'pointerup') {
+      s = before
+      sync()
+      return false
+    }
+    if (moved) {
+      record(before)
+      placement.update(s, label(s.selected), true)
+      schedule()
+    }
+    return !moved
   }
+  function selectAt(e) {
+    const q = intersect(e)
+    if (!q && mode === '2d') return
+    const hits = ray.intersectObjects(
+      [
+        ...actors,
+        ...other.filter((k) => !P(k).hide && objects[k].visible).map((k) => objects[k]),
+        ...Object.values(sets).filter((o) => o.visible),
+      ],
+      true,
+    )
+    let k, actor
+    for (const hit of hits) {
+      if (!hit.object.visible) continue
+      let obj = hit.object
+      while (obj && !obj.userData.move) obj = obj.parent
+      if (obj) {
+        if (obj.userData.person) actor = obj.userData
+        k = obj.userData.move
+        break
+      }
+    }
+    if (mode === '2d' && distance([q.x, q.z], tv()) < 0.085) {
+      k = 'tv'
+      actor = undefined
+    }
+    // The overlay is transparent to pointer capture. A pin selects its occupant even above another object.
+    const hitPin = all('#guides .eyePin')
+      .reverse()
+      .find((pin) => {
+        const box = pin.getBoundingClientRect()
+        return (
+          Math.hypot(e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2) <=
+          Math.max(box.width / 2, e.pointerType === 'touch' ? 16 : 12)
+        )
+      })
+    if (hitPin) {
+      actor = viewData.rows[+hitPin.dataset.eye - 1]
+      k = actor.sofa
+      tab = 'study'
+    }
+    if (!k) {
+      placement.select(null)
+      return
+    }
+    s.selected = k
+    if (actor) {
+      useSeat(s, k, actor.seat)
+      if (tab !== 'study') tab = 'people'
+      $('scroll').scrollTop = 0
+    } else if (tab === 'people' && sofas.includes(k)) useSeat(s, k, 0)
+    else if (tab === 'study' && sofas.includes(k) && s.sofa !== k) {
+      const onSeat = s.people.find((v) => v.sofa === k)
+      if (!s.people.length || onSeat) useSeat(s, k, onSeat?.seat ?? 0)
+    }
+    placement.select(k)
+    sync()
+  }
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (taps.pending(e)) e.stopImmediatePropagation()
+    },
+    true,
+  )
+  canvas.addEventListener(
+    'pointerup',
+    (e) => {
+      if (taps.finish(e) && !inside() && !inspection) selectAt(e)
+    },
+    true,
+  )
+  for (const event of ['pointercancel', 'lostpointercapture', 'wheel'])
+    canvas.addEventListener(event, taps.cancel)
+  window.addEventListener('blur', () => {
+    taps.cancel()
+    placement.cancel()
+  })
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (drag || !e.isPrimary) taps.cancel()
       if (
         drag ||
         inspection ||
@@ -2696,9 +2896,12 @@ export async function start() {
       )
         return
       const secondary = e.button === 2 || (e.ctrlKey && e.pointerType === 'mouse')
-      if (secondary && mode === '3d') return
+      if (secondary && mode === '3d') {
+        taps.cancel()
+        return
+      }
       canvas.focus({ preventScroll: true })
-      const q = intersect(e)
+      if (tab === 'sun') intersect(e)
       const shade =
         !secondary &&
         !tour &&
@@ -2730,66 +2933,11 @@ export async function start() {
           look: startLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, sideAngle, pitch),
           secondary,
         }
-      else if (secondary) drag = { pan: [...pan] }
       else {
-        if (!q) return
-        let hits = ray.intersectObjects(
-          [
-            ...actors.filter((a) => !inspection || a.userData.move === inspection),
-            ...other.filter((k) => !P(k).hide && objects[k].visible).map((k) => objects[k]),
-            ...Object.values(sets).filter((o) => o.visible),
-          ],
-          true,
-        )
-        let k, actor
-        for (const hit of hits) {
-          let obj = hit.object
-          while (obj && !obj.userData.move) obj = obj.parent
-          if (obj) {
-            if (obj.userData.person) actor = obj.userData
-            k = obj.userData.move
-            break
-          }
-        }
-        if (mode === '2d' && distance([q.x, q.z], tv()) < 0.085) {
-          k = 'tv'
-          actor = undefined
-        }
-        // The overlay is transparent to pointer capture. Start the same drag on a pin as on its chair.
-        const hitPin = all('#guides .eyePin')
-          .reverse()
-          .find((pin) => {
-            const box = pin.getBoundingClientRect()
-            return (
-              Math.hypot(
-                e.clientX - box.left - box.width / 2,
-                e.clientY - box.top - box.height / 2,
-              ) <= Math.max(box.width / 2, e.pointerType === 'touch' ? 16 : 12)
-            )
-          })
-        if (hitPin) {
-          actor = viewData.rows[+hitPin.dataset.eye - 1]
-          k = actor.sofa
-          tab = 'study'
-        }
-        if (!k) {
-          if (mode !== '2d') return
-          drag = { pan: [...pan] }
-        } else {
-          s.selected = k
-          if (actor) {
-            useSeat(s, k, actor.seat)
-            if (tab !== 'study') tab = 'people'
-            $('scroll').scrollTop = 0
-          } else if (tab === 'people' && sofas.includes(k)) useSeat(s, k, 0)
-          else if (tab === 'study' && sofas.includes(k) && s.sofa !== k) {
-            const onSeat = s.people.find((v) => v.sofa === k)
-            if (!s.people.length || onSeat) useSeat(s, k, onSeat?.seat ?? 0)
-          }
-          const o = P(k)
-          drag = { before: clone(s), offset: [o.x - q.x, o.z - q.z] }
-          sync()
-        }
+        taps.begin(e)
+        // OrbitControls owns all 3D drags, even over a selected object.
+        if (mode === '3d') return
+        drag = { pan: [...pan] }
       }
       drag.id = e.pointerId
       drag.x = e.clientX
@@ -2827,12 +2975,6 @@ export async function start() {
       sideAngle = look.yaw
       pitch = look.pitch
       schedule()
-    } else if (Math.hypot(dx, dy) > 2) {
-      const q = intersect(e)
-      if (q) {
-        move(round(q.x + drag.offset[0]), round(q.z + drag.offset[1]))
-        sync()
-      }
     }
   }
   function tourTVBlocking(d) {
@@ -2865,15 +3007,6 @@ export async function start() {
       )
       const hit = ray.intersectObject(objects.bookshelf, true)[0]
       if (hit && !tourTVBlocking(hit.distance)) browse(hit.object.userData.slot)
-    }
-    if (drag.before) {
-      record(drag.before)
-      if (
-        e.type === 'pointerup' &&
-        s.selected === 'bookshelf' &&
-        Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4
-      )
-        browse?.()
     }
     drag = null
     canvas.style.cursor = 'grab'

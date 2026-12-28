@@ -52,8 +52,8 @@ export function bindUnitControls(redraw) {
         profiles[btn.dataset.profile].height / 100,
       )
     $('nudgeHelp').textContent = units.imperial
-      ? 'Use arrow keys to move 1 in or Shift for 1 ft.'
-      : 'Use arrow keys to move 1 cm or Shift for 10 cm.'
+      ? 'Select the item in the scene. Arrow keys move it 1 in or Shift for 1 ft.'
+      : 'Select the item in the scene. Arrow keys move it 1 cm or Shift for 10 cm.'
     $('soundSpeed').textContent = units.imperial ? '1,125 ft/s' : '343 m/s'
     $('eyeInset').textContent = units.length(0.09)
     $('bezelWidth').textContent = units.length(0.012, 1)

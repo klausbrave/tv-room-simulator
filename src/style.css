@@ -227,14 +227,14 @@ nav button[aria-pressed='true']:hover {
   right: 20px;
   top: 19px;
 }
-#space button:not(#grip),
+#space button,
 .selectBox,
 #tools2 {
   box-shadow: var(--shadow);
   border-color: #d7d6d391;
   background: #fffffff5;
 }
-#space button:not(#grip):hover {
+#space button:hover {
   background: #f4f6ff;
 }
 #space button[aria-pressed='true']:not(#play) {
@@ -357,42 +357,6 @@ body[data-view='walk']:not(.touring) #hint2 {
   border-radius: 10px;
   padding: 7px 12px;
   bottom: 24px;
-}
-#space #grip,
-#turnAngle {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  touch-action: none;
-}
-#grip {
-  border-radius: 50%;
-  min-height: 0;
-  width: 31px;
-  height: 31px;
-  padding: 5px;
-  background: var(--accent);
-  border: 2px solid white;
-  color: white;
-  cursor: grab;
-}
-#grip svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  width: 18px;
-  height: 18px;
-}
-#turnAngle {
-  background: var(--ink);
-  color: white;
-  font-weight: 700;
-  font-size: 12px;
-  padding: 5px 9px;
-  border-radius: 9px;
-  pointer-events: none;
-}
-#turnAngle.aligned {
-  background: var(--accent);
 }
 #readings {
   grid-row: 3;
@@ -568,8 +532,8 @@ h2 {
 input[type='range'] {
   height: 18px;
   appearance: none;
-  background: linear-gradient(to right, var(--accent) var(--pct), #e6e8ed var(--pct)) no-repeat center /
-    100% 5px;
+  background: linear-gradient(to right, var(--accent) var(--pct), #e6e8ed var(--pct)) no-repeat
+    center / 100% 5px;
   border-radius: 6px;
 }
 input[type='range']::-webkit-slider-thumb {
