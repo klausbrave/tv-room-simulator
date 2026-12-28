@@ -75,14 +75,16 @@ export function planPosition(cam, view, { W, D, H }, boxes, tv, eye) {
     }
   }
 }
-export function position(cam, view) {
-  const [x, y, z, u, v, w] = spots[view]
+const tvLounge = [3.44, 1.45, 4.28, 0.72, 0.92, 1.28, 46]
+const pose = (view, arranged) => (arranged && view === 'interior' ? tvLounge : spots[view])
+export function position(cam, view, arranged = false) {
+  const [x, y, z, u, v, w] = pose(view, arranged)
   cam.position.set(x, y, z)
   cam.lookAt(u, v, w)
-  frameSpot(cam, view)
+  frameSpot(cam, view, arranged)
 }
-export function frameSpot(cam, view) {
-  const fov = spots[view][6]
+export function frameSpot(cam, view, arranged = false) {
+  const fov = pose(view, arranged)[6]
   cam.fov = Math.min(
     91,
     Math.max(

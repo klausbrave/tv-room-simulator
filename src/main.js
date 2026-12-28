@@ -299,6 +299,7 @@ export async function start() {
       hide('desk', 'chest', 'pine-table', 'cushions', 'ottoman', 'corner-books')
       move('emerald', 2.94, 1.79, 270)
       move('coral', 1.39, 0.49, 0)
+      if (acrossRoom(name)) move('runner', 1.55, 2.01, 0)
     }
     if (name === 'night') {
       placeFurniture(a, 'leaf', W, D)
@@ -451,6 +452,11 @@ export async function start() {
     $('walkPad'),
   )
 
+  // The two TV-first arrangements move the green sofa across the room.
+  // Compose the entrance view from the passage behind its free end.
+  function acrossRoom(name = s.preset) {
+    return demo && (name === 'lounge' || name === 'night')
+  }
   function walkStart() {
     if (tour) {
       if (!demo) {
@@ -464,7 +470,7 @@ export async function start() {
           V(metrics.eye, s.eye),
         )
       }
-      position(seat, tour)
+      position(seat, tour, acrossRoom())
       if (tour === 'television') {
         if (
           s.preset === 'original' &&
@@ -959,7 +965,7 @@ export async function start() {
     top.up.set(0, 0, -1)
     top.lookAt(W / 2 + pan[0], 0, D / 2 + pan[1])
     seat.aspect = ratio
-    if (tour) frameSpot(seat, tour)
+    if (tour) frameSpot(seat, tour, acrossRoom())
     else if (mode === 'walk' && northReference)
       seat.fov = clamp(2 * Math.atan(1.07 / ratio) * deg, 63, 95)
     else if (mode === 'walk' && walkReturn !== 'seat')
@@ -1020,6 +1026,9 @@ export async function start() {
     for (const [k, o] of Object.entries(objects)) {
       const u = o.userData
       if (u.side && !P(k)) o.visible = !cut[u.side]
+      // Clear the print from the TV wall in the two furnished presets.
+      // The original arrangement retains it at the photographed height.
+      if (k === 'autumn' && acrossRoom()) o.visible = false
       if (
         demo &&
         s.wall &&

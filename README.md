@@ -4,7 +4,7 @@
 
 [Try the 3D room](https://tv-room-simulator.hackhumanity.workers.dev/) · [Compare from the sofa](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=compare&size=65) · [Move the speakers](https://tv-room-simulator.hackhumanity.workers.dev/?layout=lounge&view=sound) · [Make it your room](#make-it-your-room)
 
-[![Cutaway of the furnished lounge with a TV on the left wall](public/preview.jpg)](https://tv-room-simulator.hackhumanity.workers.dev/)
+[![Where should the TV go? A screen on a wood console and two sofas in the sunlit lounge](public/preview.jpg)](https://klaus.co.nz/apps/tv-room-simulator/?layout=lounge&view=interior)
 
 Choose **Plan my room** on the TV tab to enter your measurements, or start with the furnished example. The planner runs in your browser. It has no account system or upload endpoint.
 
