@@ -4,6 +4,7 @@ import { walls } from './planner.js'
 import { bearingText } from './solar.js'
 import { acoustics } from './acoustics.js'
 import { units } from './units.js'
+import { mountShape } from './mount.js'
 import './options.css'
 
 const $ = (id) => document.getElementById(id)
@@ -54,7 +55,7 @@ export function bindOptions({
  <p>Power distances are straight lines across the plan. Allow for the real route, furniture, outlet height and cable slack.</p></details>
  <div id="choices"></div>
  <p id="excludedOptions"></p>
- <details><summary>How the shortlist works</summary><p>We test up to five TV positions along the longest solid part of each wall, with the current seat position and optionally four centred alternatives. We exclude TV and selected seat conflicts, a <span id="doorClearance"></span> strip at doors and seats behind the screen. Other furniture stays put. Check full routes and door swings separately.</p>
+ <details><summary>How the shortlist works</summary><p>We test up to five TV positions along the longest solid part of each wall, with the current seat position and optionally four centred alternatives. We keep your current angles for the baseline and start each new option parallel to its wall. We exclude TV and selected seat conflicts, a <span id="doorClearance"></span> strip at doors and seats behind the screen. Other furniture stays put. Check full routes and door swings separately.</p>
  <p>Each wall shows one candidate, prioritising clear views, then seats in the target range, worst blockage, fewer window paths and a field near 35°. Peak sun is shown separately. Sunlight is sampled every ten minutes. The reflection count is a daytime possibility, independent of cloud or brightness. A different placement could still work.</p></details>
  <h3>Shopping note</h3><p>Choose a layout above to see its measurements before moving anything.</p><pre id="shoppingList"></pre>
  <div class="row"><button id="saveShopping">Save note</button><button id="copyShopping">Copy note</button></div>`
@@ -101,7 +102,21 @@ export function bindOptions({
       s.wall
         ? 'Wall mount · centre ' +
           length(s.centre) +
-          ' above floor. Verify bracket, fixings and wall.'
+          ' above floor. ' +
+          (s.swivel || s.tvTilt
+            ? 'Swivel ' +
+              Math.abs(s.swivel) +
+              '°' +
+              (s.swivel ? (s.swivel > 0 ? ' right' : ' left') : '') +
+              ', tilt ' +
+              Math.abs(s.tvTilt) +
+              '°' +
+              (s.tvTilt ? (s.tvTilt > 0 ? ' down' : ' up') : '') +
+              '. Estimated wall to screen centre ' +
+              length(mountShape(s, p).toFace) +
+              '. '
+            : '') +
+          'Verify bracket, fixings and wall.'
         : 'Console · ' +
           length(s.cabinet) +
           ' wide × ' +

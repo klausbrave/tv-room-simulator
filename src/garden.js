@@ -853,6 +853,7 @@ function paneViews({ objects, dims, renderer, scene, schedule }, garden, backgro
       showPanel,
       s.size,
       s.centre,
+      s.tvTilt,
       s.wall,
       s.cabinet,
       s.base,

@@ -35,9 +35,29 @@ export function distance(x, p) {
     Math.max(0, Math.abs(dot(r, v)) - p.d / 2),
   )
 }
+// Screen space in room coordinates. The pivot follows the centre of the
+// picture. Positive pitch aims the face down and moves its top towards us.
+export function screenFrame(s, tv = s.points.tv, target) {
+  const pitch = s.wall ? (s.tvTilt || 0) * rad : 0
+  const [x, z] = vec(tv.a),
+    c = Math.cos(pitch),
+    k = Math.sin(pitch)
+  const forward = s.wall ? 0.04 * c : 0.02
+  const origin = [target?.[0] ?? tv.x + x * forward, s.centre, target?.[1] ?? tv.z + z * forward]
+  const right = [z, 0, -x],
+    up = [x * k, c, z * k],
+    normal = [x * c, -k, z * c]
+  const point = (u, v, w = 0) => [
+    origin[0] + right[0] * u + up[0] * v + normal[0] * w,
+    origin[1] + up[1] * v + normal[1] * w,
+    origin[2] + right[2] * u + up[2] * v + normal[2] * w,
+  ]
+  return { origin, right, up, normal, point, pitch, forward }
+}
 export function sight(s, p, tv, spec) {
+  const face = screenFrame(s, tv)
   const eye = local(p, s.offset, -0.09),
-    target = local(tv, 0, s.wall ? 0.04 : 0.02)
+    target = [face.origin[0], face.origin[2]]
   const [u, v] = axis(tv),
     r = delta(eye, target),
     perp = dot(v, r),
@@ -47,8 +67,14 @@ export function sight(s, p, tv, spec) {
     dist = Math.hypot(flat, rise)
   const pitch = (h) => Math.atan2(h, flat) * deg
   const angle = (x, y) =>
-    Math.acos(clamp(dot(x, y) / Math.max(0.000001, Math.hypot(...x) * Math.hypot(...y)), -1, 1)) * deg
+    Math.acos(clamp(dot(x, y) / Math.max(0.000001, Math.hypot(...x) * Math.hypot(...y)), -1, 1)) *
+    deg
   const half = (spec.active ?? spec.w - 0.012) / 2
+  const normalDistance = perp * Math.cos(face.pitch) + rise * Math.sin(face.pitch)
+  const edge = (v) => {
+    const [x, y, z] = face.point(0, v)
+    return Math.atan2(y - s.eye, Math.hypot(x - eye[0], z - eye[1])) * deg
+  }
   return {
     eye,
     target,
@@ -57,12 +83,13 @@ export function sight(s, p, tv, spec) {
     perp,
     shift,
     tilt: pitch(rise),
-    top: pitch(rise + spec.h / 2),
-    bottom: pitch(rise - spec.h / 2),
+    top: edge(spec.h / 2),
+    bottom: edge(-spec.h / 2),
+    incidence: Math.acos(clamp(normalDistance / Math.max(1e-8, dist), -1, 1)) * deg,
     turn: angle(vec(p.a), delta(target, eye)),
     off: Math.atan2(Math.abs(shift), perp) * deg,
     fov: angle(add(r, u, half), add(r, u, -half)),
-    behind: perp <= 0,
+    behind: normalDistance <= 0,
   }
 }
 export function compass(centre, point, north) {

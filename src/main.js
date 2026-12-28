@@ -75,6 +75,15 @@ import { sizes, panel } from './geometry.js'
 import { soundScene, registerSpeakers, speakers, positionPair } from './sound.js'
 import { sceneTaps, slideDistance, heightChange, wallDirection } from './gestures.js'
 import { placementTools } from './placement.js'
+import {
+  aimAtSeat,
+  mountBearing,
+  mountShape,
+  wallPose,
+  readAim,
+  swivelLimit,
+  tiltLimit,
+} from './mount.js'
 import { pointerNDC, startLook, dragLook } from './pointer.mjs'
 import { groupLayout, groupExamples, fitAtAngle } from './sightlines.js'
 import { device, byModel } from './models.js'
@@ -128,6 +137,7 @@ import {
   intersects,
   distance,
   sight,
+  screenFrame,
   compass,
   paths,
   snapWallAngle,
@@ -171,6 +181,8 @@ const defaults = {
   gap: 2.06,
   forward: 0.12,
   wall: false,
+  swivel: 0,
+  tvTilt: 0,
   side: 'left',
   height: 1.06,
   base: 0.54,
@@ -339,6 +351,7 @@ export async function start() {
     const a = clone(orig)
     restoreSeating(a, v, originalSeats, W, D)
     for (const k of ['size', 'wall', 'side', 'sofa', 'selected']) a[k] = v[k]
+    if (v.wall) Object.assign(a, readAim(v))
     if (byModel(v.model)?.diagonal === a.size) a.model = v.model
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
@@ -452,10 +465,13 @@ export async function start() {
       const [start, finish] = solids[s.side]
       const [min, max] = heightLimits()
       const value = ['left', 'right'].includes(s.side) ? tv().z : tv().x
+      const { width, toFace } = mountShape(s, spec())
       return {
-        room: finish - start - tv().w,
-        near: value - start - tv().w / 2,
-        far: finish - value - tv().w / 2,
+        toFace,
+        incidence: metrics.incidence,
+        room: finish - start - width,
+        near: value - start - width / 2,
+        far: finish - value - width / 2,
         low: s.height <= min / 100 + 1e-7,
         high: s.height >= max / 100 - 1e-7,
       }
@@ -476,6 +492,7 @@ export async function start() {
     end: endEdit,
     turn: (by, free) => act(() => rotate(P(s.selected).a + by, free)),
     step: nudge,
+    aim: adjustAim,
   })
   const fittedEye = new T.Vector3()
   function travel(step) {
@@ -522,9 +539,9 @@ export async function start() {
         placeAtSeat()
       }
       if (showTV && tour === 'interior') {
-        const p = tv(),
-          delta = seat.position.clone().sub(V([p.x, p.z], s.centre))
-        const n = new T.Vector3(Math.sin(p.a * rad), 0, Math.cos(p.a * rad))
+        const face = screenFrame(s)
+        const delta = seat.position.clone().sub(new T.Vector3(...face.origin))
+        const n = new T.Vector3(...face.normal)
         if (delta.dot(n) < 0.12 && delta.length() < 1.7) position(seat, 'hearth')
       }
       return
@@ -828,6 +845,8 @@ export async function start() {
     playing = player(sets, schedule)
   function heightLimits() {
     if (!s.wall) return [32, 86]
+    // Keep the centre fixed when tilting. The 2 cm allowance covers the
+    // swept rear edge at either limit for every supported panel size.
     const half = spec().h / 2
     return [
       Math.max(55, Math.ceil(half * 100) + 2),
@@ -843,21 +862,12 @@ export async function start() {
     }
     s.centre = s.wall ? s.height : s.base + sp.lift + sp.h / 2
     s.offset = seatOffset(P(s.sofa), s.seat)
-    Object.assign(t, {
-      w: s.wall ? sp.w : Math.max(s.cabinet, sp.w),
-      d: s.wall ? 0.08 : 0.42,
-      h: s.centre + sp.h / 2,
-      y: s.wall ? s.centre - sp.h / 2 : 0,
-    })
     if (s.wall) {
-      const [lo, hi, a] = solids[s.side],
-        along = s.side === 'left' || s.side === 'right' ? 'z' : 'x'
-      t.a = a
-      t[along] =
-        wallChange || hi - lo < t.w ? (lo + hi) / 2 : clamp(t[along], lo + t.w / 2, hi - t.w / 2)
-      if (along === 'z') t.x = s.side === 'left' ? 0.042 : W - 0.042
-      else t.z = s.side === 'back' ? 0.042 : D - 0.042
-    } else constrain(t, W, D)
+      Object.assign(t, wallPose(s, sp, dims, solids[s.side], wallChange))
+    } else {
+      Object.assign(t, { w: Math.max(s.cabinet, sp.w), d: 0.42, h: s.centre + sp.h / 2, y: 0 })
+      constrain(t, W, D)
+    }
   }
   let catalogKey
   const additions = new Map()
@@ -927,7 +937,12 @@ export async function start() {
         t.z,
       )
       o.scale.set(stand ? s.cabinet / 1.6 : sp.w / kit.specs[65].w, stand ? s.base / 0.5 : scale, 1)
-      o.rotation.y = t.a * rad
+      if (id === 'wall' && s.wall) {
+        const face = screenFrame(s)
+        o.rotation.set(face.pitch, t.a * rad, 0, 'YXZ')
+        // The GLB origin is on its bottom rail, behind the image plane.
+        o.position.fromArray(face.point(0, -sp.h / 2, -0.04))
+      } else o.rotation.set(0, t.a * rad, 0)
     }
     syncConsole(s, spec())
     visible = keys.filter((k) => !P(k).hide && P(k).h > 0.04)
@@ -950,7 +965,8 @@ export async function start() {
     pan = [0, 0]
     orbit.zoom = 1
     controls.target.set(W / 2, H * 0.4, D / 2)
-    const yaw = (tv().a + (tv().a % 180 === 0 ? -36 : -39)) * rad
+    const facing = s.wall ? mountBearing[s.side] : tv().a
+    const yaw = (facing + (facing % 180 === 0 ? -36 : -39)) * rad
     orbit.position
       .copy(controls.target)
       .add(new T.Vector3(12.8 * Math.sin(yaw), 9.6, 12.8 * Math.cos(yaw)))
@@ -969,7 +985,8 @@ export async function start() {
     if (sofas.includes(inspection)) useSeat(s, inspection, s.sofa === inspection ? s.seat : 0)
     const p = P(s.selected),
       yaw = (p.a + 24) * rad
-    controls.target.set(p.x, p.y + p.h / 2, p.z)
+    if (inspection === 'tv' && s.wall) controls.target.fromArray(screenFrame(s).origin)
+    else controls.target.set(p.x, p.y + p.h / 2, p.z)
     orbit.position
       .copy(controls.target)
       .add(new T.Vector3(8 * Math.sin(yaw), 3.9, 8 * Math.cos(yaw)))
@@ -1305,12 +1322,18 @@ export async function start() {
       const n = compareSize,
         sp = kit.specs[n],
         z = s.wall ? s.height : s.base + sp.lift + sp.h / 2
+      const compareFace = screenFrame(
+        { ...s, centre: z },
+        s.wall ? wallPose(s, sp, dims, solids[s.side]) : t,
+      )
       const corners = [
         [-1, 1],
         [1, 1],
         [1, -1],
         [-1, -1],
-      ].map(([a, b]) => V(add(m.target, vec(t.a + 90), (a * sp.w) / 2), z + (b * sp.h) / 2))
+      ].map(([a, b]) =>
+        new T.Vector3().fromArray(compareFace.point((a * sp.w) / 2, (b * sp.h) / 2)),
+      )
       if (corners.every((q) => q.clone().applyMatrix4(cam.matrixWorldInverse).z < -0.01)) {
         const pts = corners.map((q) => xy([q.x, q.z], q.y))
         for (let j = 0; j < 4; j++) {
@@ -1393,7 +1416,19 @@ export async function start() {
       ].map(([u, v]) => local(sel, u * (sel.w / 2 + 0.025), v * (sel.d / 2 + 0.025)))
       const floor = corners.map((q) => xy(q, sel.y + 0.015))
       const above = corners.map((q) => xy(q, mounted ? sel.h : sel.y + sel.h))
-      const pts = mounted && !flat ? [floor[3], floor[2], above[2], above[3]] : floor
+      const front = mounted ? screenFrame(s) : null
+      const pts =
+        mounted && !flat
+          ? [
+              [-1, -1],
+              [1, -1],
+              [1, 1],
+              [-1, 1],
+            ].map(([u, v]) => {
+              const [x, y, z] = front.point(u * (spec().w / 2 + 0.018), v * (spec().h / 2 + 0.018))
+              return xy([x, z], y)
+            })
+          : floor
       shape(pts, green, 0.035, green, 2)
       for (const pt of pts) dotAt(pt, green, 3)
       if (s.selected !== 'tv' && sofas.includes(s.selected))
@@ -1418,11 +1453,11 @@ export async function start() {
         line(...leader, green, 1.5, '', 0.85)
         dotAt(leader[1], green, 3)
       }
-      if (mounted && !flat && leader) {
+      if (mounted && !flat && placement.visible) {
         // Measure to the centre of the panel from the same point on the floor.
         const marks = [-1, 1]
           .map((dir) => {
-            const q = local(sel, (dir * sel.w) / 2, sel.d / 2)
+            const q = local(sel, (dir * sel.w) / 2, front.forward)
             return [xy(q, s.centre), xy(q, 0)]
           })
           .sort((a, b) => a[0][0] - b[0][0])
@@ -1456,7 +1491,8 @@ export async function start() {
       }
     }
     if (flat) {
-      line(xy(local(t, -spec().w / 2, 0.02)), xy(local(t, spec().w / 2, 0.02)), '#e9924f', 5)
+      const depth = screenFrame(s).forward
+      line(xy(local(t, -spec().w / 2, depth)), xy(local(t, spec().w / 2, depth)), '#e9924f', 5)
       const q = xy(local(t, 0, 0.18))
       text([q[0], q[1] - 12], s.size + '″', ink)
     }
@@ -1482,6 +1518,12 @@ export async function start() {
   ]
   let routes = [],
     backed = false
+  // Three's raycaster includes meshes under hidden parents, including a
+  // folded arm. Let presses and sightlines through those invisible groups.
+  function visibleHit({ object }) {
+    for (let node = object; node; node = node.parent) if (!node.visible) return false
+    return true
+  }
   function rayBlock(target, h, includeTV = false) {
     const start = V(metrics.eye, s.eye),
       d = V(target, h).sub(start)
@@ -1496,8 +1538,7 @@ export async function start() {
     const hits = ray.intersectObjects(candidates, true)
     ray.far = Infinity
     ray.near = 0
-    if (!hits.length) return
-    let o = hits[0].object
+    let o = hits.find(visibleHit)?.object
     while (o && !o.userData.move) o = o.parent
     return o?.userData.move
   }
@@ -1509,7 +1550,7 @@ export async function start() {
       : t.z > D - 0.66 && Math.abs(t.x - wallMid) < wallWidth / 2 && Math.abs(norm(t.a) - 180) < 12
   }
   function fitsWall() {
-    return tv().w <= wallWidth
+    return (s.wall ? mountShape(s, spec()).width : tv().w) <= wallWidth
   }
   function artInWay(id) {
     const bounds = {
@@ -1541,8 +1582,9 @@ export async function start() {
         u = P(a)
       if (s.wall && a === 'tv') {
         const [lo, hi] = solids[s.side]
-        if (hi - lo < u.w && (!demo || s.side !== 'front'))
-          issues.push('Panel exceeds the solid wall section by ' + units.space(u.w - hi + lo))
+        const required = mountShape(s, sp).width
+        if (hi - lo < required && (!demo || s.side !== 'front'))
+          issues.push('Panel exceeds the solid wall section by ' + units.space(required - hi + lo))
         if (demo) {
           if (['autumn', 'canvas', 'runner-art', 'landscape'].some(artInWay))
             issues.push(
@@ -1590,13 +1632,13 @@ export async function start() {
     if (t.h > H || t.y < 0) issues.push('Check vertical clearance')
     if (m.behind) issues.unshift('You are behind the screen. Rotate or move the TV')
     if (m.turn > 70) issues.unshift('Sofa faces away from the screen. Rotate the sofa')
-    const hits = [
-      m.target,
-      add(m.target, vec(t.a + 90), sp.w * 0.42),
-      add(m.target, vec(t.a + 90), -sp.w * 0.42),
-    ]
-      .flatMap((q) =>
-        [s.centre, s.centre - sp.h * 0.44, s.centre + sp.h * 0.44].map((h) => rayBlock(q, h)),
+    const face = screenFrame(s)
+    const hits = [0, 0.42, -0.42]
+      .flatMap((u) =>
+        [0, -0.44, 0.44].map((v) => {
+          const [x, y, z] = face.point(sp.w * u, sp.h * v)
+          return rayBlock([x, z], y)
+        }),
       )
       .filter(Boolean)
     if (hits.length)
@@ -1604,7 +1646,7 @@ export async function start() {
     const fit = $('wallFit')
     fit.hidden = !atBookcaseWall()
     if (!fit.hidden) {
-      const gap = wallWidth - sp.w
+      const gap = wallWidth - (s.wall ? mountShape(s, sp).width : sp.w)
       const curtain = P('curtain-front')
       fit.classList.toggle('tight', !fitsWall())
       fit.querySelector('b').textContent = 'Bookcase wall · about ' + units.length(wallWidth)
@@ -1648,7 +1690,11 @@ export async function start() {
         units.dimensions(sp.w, sp.h) +
         ' panel<br>' +
         (s.wall
-          ? 'VESA ' + sp.vesa + ' mm · assumed ' + units.length(0.08) + ' to face'
+          ? 'VESA ' +
+            sp.vesa +
+            ' mm · estimated ' +
+            units.length(mountShape(s, sp).toFace, 1) +
+            ' to face'
           : units.dimensions(s.cabinet, 0.42) +
             ' oak console · ' +
             units.weight(sp.weight) +
@@ -1659,24 +1705,33 @@ export async function start() {
             ' lift')
     movementHint()
     const y = (h) => 92 - h * 33
-    const b = s.centre - sp.h / 2,
-      h = b + sp.h
+    const b = s.centre - (sp.h * face.up[1]) / 2,
+      h = s.centre + (sp.h * face.up[1]) / 2
+    const lean = ((33 * sp.h) / 2) * Math.sin(face.pitch)
     $('sectionView').innerHTML =
       '<svg viewBox="0 0 290 116" role="img" aria-label="Viewing height profile"><path d="M 8 92 H 283 M 12 ' +
       y(s.eye) +
       ' H 211" stroke="#b6beba" stroke-dasharray="3 3"/><path d="M 16 ' +
       y(s.eye) +
-      ' L 212 ' +
+      ' L ' +
+      (212 - lean) +
+      ' ' +
       y(h) +
-      ' V ' +
+      ' L ' +
+      (212 + lean) +
+      ' ' +
       y(b) +
       ' Z" fill="#dfe9dd"/><path d="M16 ' +
       y(s.eye) +
       ' L212 ' +
       y(s.centre) +
-      '" stroke="#21624e" stroke-width="1.6"/><path d="M212 ' +
+      '" stroke="#21624e" stroke-width="1.6"/><path d="M' +
+      (212 - lean) +
+      ' ' +
       y(h) +
-      ' V' +
+      ' L' +
+      (212 + lean) +
+      ' ' +
       y(b) +
       '" stroke="#19382e" stroke-width="5"/><circle cx="16" cy="' +
       y(s.eye) +
@@ -1706,7 +1761,7 @@ export async function start() {
       sizes
         .map((n) => {
           const spec = n === s.size ? device(s, kit.specs) : kit.specs[n],
-            q = sight(s, p, t, spec)
+            q = sight(s, p, s.wall ? wallPose(s, spec, dims, solids[s.side]) : t, spec)
           const field = q.behind ? '—' : angle(q.fov)
           if ($('angle' + n)) $('angle' + n).textContent = field + ' view'
           return (
@@ -1829,6 +1884,23 @@ export async function start() {
     $('object').value = s.selected
     $('which').value = s.side
     $('which').parentElement.hidden = !s.wall
+    $('aimLine').hidden = !s.wall
+    if (s.wall) {
+      const yaw = s.swivel,
+        pitch = s.tvTilt
+      $('aimSummary').textContent =
+        yaw || pitch
+          ? (yaw ? Math.abs(yaw) + '° ' + (yaw < 0 ? 'left' : 'right') : 'Straight') +
+            ' · ' +
+            (pitch ? Math.abs(pitch) + '° ' + (pitch < 0 ? 'up' : 'down') : 'level')
+          : 'Swivel & tilt'
+      $('aimDistance').textContent =
+        yaw || pitch
+          ? 'Screen centre about ' +
+            units.length(mountShape(s, spec()).toFace, 1) +
+            ' from wall. Check arm reach and clearance.'
+          : 'Try an adjustable wall mount.'
+    }
     $('cabinet').hidden = s.wall
     $('consoleWidth').value = String(s.cabinet)
     $('setup').hidden = tab !== 'setup'
@@ -2139,10 +2211,11 @@ export async function start() {
     if (showTV) {
       // The wide lounge photograph is taken from just behind the stand.
       // Reveal the screen from a seat if it would be hidden from this angle.
-      const p = tv(),
-        fromScreen = seat.position.clone().sub(V([p.x, p.z], s.centre))
-      const facing = new T.Vector3(Math.sin(p.a * rad), 0, Math.cos(p.a * rad))
-      const onScreen = V([p.x, p.z], s.centre).project(seat)
+      const face = screenFrame(s)
+      const onScreen = new T.Vector3(...face.origin)
+      const fromScreen = seat.position.clone().sub(onScreen)
+      const facing = new T.Vector3(...face.normal)
+      onScreen.project(seat)
       if (
         fromScreen.dot(facing) < 0.08 ||
         Math.max(Math.abs(onScreen.x), Math.abs(onScreen.y), Math.abs(onScreen.z)) > 1
@@ -2394,6 +2467,11 @@ export async function start() {
           align()
         } else {
           const t = tv()
+          t.a = mountBearing[s.side]
+          if (s.swivel || s.tvTilt) {
+            Object.assign(s, { swivel: 0, tvTilt: 0 })
+            Object.assign(t, wallPose(s, spec(), dims, solids[s.side]))
+          }
           ;[t.x, t.z] = local(t, 0, 0.24)
         }
       })
@@ -2439,12 +2517,27 @@ export async function start() {
   $('which').onchange = () =>
     act(() => {
       s.side = $('which').value
+      s.tvTilt = s.swivel = 0
       s.selected = 'tv'
       align(true)
       if (mode === '3d') fit()
     })
   function editSelected() {
     if (!inside() && !inspection && !P(s.selected).hide) placement.select(s.selected)
+  }
+  $('editAim').onclick = () => {
+    if (!s.wall || drag) return
+    if (tour) exitTour()
+    if (inside()) setMode('3d')
+    // The panel shortcut is reachable while zoomed in on another item.
+    // Preserve the current view whenever the screen is already in frame.
+    const camera = mode === '2d' ? top : orbit
+    const centre = new T.Vector3(...screenFrame(s).origin).project(camera)
+    if (inspection || Math.abs(centre.x) > 0.93 || Math.abs(centre.y) > 0.85) fit()
+    s.selected = 'tv'
+    sync()
+    placement.select('tv', true)
+    canvas.focus({ preventScroll: true })
   }
   $('object').onchange = () => {
     s.selected = $('object').value
@@ -2699,7 +2792,7 @@ export async function start() {
           height,
         )
         schedule()
-      } else nudge(direction, e.shiftKey)
+      } else placement.nudge(direction, e.shiftKey)
     }
   }
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -2719,6 +2812,20 @@ export async function start() {
     to.project(cam)
     const axis = [((to.x - from.x) * width) / 2, ((from.y - to.y) * height) / 2]
     return { along, axis }
+  }
+  function adjustAim(action, large = false) {
+    if (!s.wall || s.selected !== 'tv' || drag || inside() || inspection) return
+    const step = large ? 5 : 1
+    act(() => {
+      if (action === 'seat')
+        Object.assign(s, aimAtSeat(s, spec(), dims, solids[s.side], metrics.eye))
+      else if (action === 'flat') s.swivel = s.tvTilt = 0
+      else {
+        const dx = action === 'left' ? -step : action === 'right' ? step : 0
+        const dy = action === 'up' ? -step : action === 'down' ? step : 0
+        Object.assign(s, readAim({ swivel: s.swivel + dx, tvTilt: s.tvTilt + dy }))
+      }
+    })
   }
   function nudge(direction, large) {
     if (!placement.active || inside() || inspection || drag) return
@@ -2776,6 +2883,22 @@ export async function start() {
       // A screen-space dial remains usable even with the camera edge-on.
       const delta = Math.round(dx * (e.pointerType === 'touch' ? 1.5 : 1))
       rotate(origin.a - delta, e.shiftKey, origin)
+    } else if (kind === 'swivel' || kind === 'tilt') {
+      const speed = e.pointerType === 'touch' ? 2 : 3
+      s.swivel = clamp(
+        before.swivel + (kind === 'swivel' ? Math.round(dx / speed) : 0),
+        -swivelLimit,
+        swivelLimit,
+      )
+      s.tvTilt = clamp(
+        before.tvTilt + (kind === 'tilt' ? Math.round(dy / speed) : 0),
+        -tiltLimit,
+        tiltLimit,
+      )
+      // Recompute from the grab position to avoid creeping when the
+      // projected width brushes the end of the wall.
+      tv()[wall.along] = origin[wall.along]
+      s.height = before.height
     } else if (kind === 'lift') {
       const next = before.height + heightChange(dy, drag.vertical, scale)
       s.height = dy === 0 ? before.height : units.fromShort(units.shortNumber(next))
@@ -2819,7 +2942,7 @@ export async function start() {
     )
     let k, actor
     for (const hit of hits) {
-      if (!hit.object.visible) continue
+      if (!visibleHit(hit)) continue
       let obj = hit.object
       while (obj && !obj.userData.move) obj = obj.parent
       if (obj) {
@@ -2919,9 +3042,7 @@ export async function start() {
           )
           .some(
             (hit) =>
-              hit.distance < shade.distance &&
-              hit.object.visible &&
-              !hit.object.material.transparent,
+              hit.distance < shade.distance && visibleHit(hit) && !hit.object.material.transparent,
           )
       ) {
         stopMovement()
@@ -2979,10 +3100,12 @@ export async function start() {
   }
   function tourTVBlocking(d) {
     if (tour && !showTV) return false
-    const tvHit = ray.intersectObjects(
-      Object.values(sets).filter((o) => o.visible),
-      true,
-    )[0]
+    const tvHit = ray
+      .intersectObjects(
+        Object.values(sets).filter((o) => o.visible),
+        true,
+      )
+      .find(visibleHit)
     return tvHit && tvHit.distance < d
   }
   function release(e) {

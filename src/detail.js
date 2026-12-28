@@ -152,7 +152,8 @@ export function glazing(material, u) {
     float den=dot(tvNormal,bounce);
     float t=dot(tvPos-panePos,tvNormal)/min(-.0001,den);
     vec3 q=panePos+t*bounce-tvPos;
-    vec2 uvTV=vec2(dot(q,vec3(tvNormal.z,0.,-tvNormal.x)),-q.y*16./9.)/tvWidth+.5;
+    vec3 acrossTV=normalize(vec3(tvNormal.z,0.,-tvNormal.x));
+    vec2 uvTV=vec2(dot(q,acrossTV),-dot(q,cross(tvNormal,acrossTV))*16./9.)/tvWidth+.5;
     float inside=max(abs(uvTV.x-.5),abs(uvTV.y-.5));
     vec3 image=texture2D(roomPicture,clamp(uvTV,0.,1.)).rgb;
     vec3 reflected=outgoingLight*.24+vec3(.16,.15,.14)*(.12+.88*roomDay);

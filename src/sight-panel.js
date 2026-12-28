@@ -10,7 +10,8 @@ import {
   suggest,
 } from './sightlines.js'
 import { chairPlaces, placeName, useSeat, setEye, cushionHeight } from './seats.js'
-import { clamp, add, vec } from './study.mjs'
+import { clamp, add, vec, rad } from './study.mjs'
+import { mountShape } from './mount.js'
 import './sight-panel.css'
 import { units } from './units.js'
 import { lengthSlider, readSlider } from './unit-controls.js'
@@ -23,11 +24,16 @@ const angle = (v) => v.toFixed(1) + '°'
 
 // Side elevation uses one scale for distance and height so the slope matches the actual vertical angle.
 function sideProfile(s, r, panel) {
-  const h = s.centre + panel.h / 2,
-    low = h - panel.h
+  const pitch = (s.wall ? s.tvTilt || 0 : 0) * rad
+  const h = s.centre + (panel.h * Math.cos(pitch)) / 2,
+    low = 2 * s.centre - h
   const x0 = 28,
     base = 101,
-    scale = Math.min(206 / Math.max(0.01, r.m.flat), 78 / Math.max(h, r.eye + 0.15))
+    scale = Math.min(
+      206 / Math.max(0.01, r.m.flat + (s.wall ? mountShape(s, panel).toFace : 0)),
+      78 / Math.max(h, r.eye + 0.15),
+    )
+  const lean = (panel.h / 2) * Math.sin(pitch) * scale
   const x = x0 + scale * r.m.flat,
     y = (v) => base - v * scale
   const eye = y(r.eye),
@@ -41,13 +47,13 @@ function sideProfile(s, r, panel) {
   <text x="9" y="15" font-weight="750">Seat ${r.number} · ${label}</text>
   <text x="291" y="15" text-anchor="end" fill="${color}">${Math.abs(tilt) > 15 ? 'Adjust height' : 'Within ±15°'}</text>
   <path d="M9 101H291 M${x0} ${eye}H${x}" stroke="#94a4b1" stroke-dasharray="3 3"/>
-  <path d="M${x0} ${eye} L${x} ${y(h)} V${y(low)} Z" fill="${color}" opacity=".09"/>
+  <path d="M${x0} ${eye} L${x - lean} ${y(h)} L${x + lean} ${y(low)} Z" fill="${color}" opacity=".09"/>
   <path d="M${x0} ${eye} L${x} ${centre}" stroke="${color}" stroke-width="1.75"/>
   <path d="M13 ${eye + 7}V${seat + 4}H40 M16 ${seat + 4}V98 M37 ${seat + 4}V98" fill="none" stroke="#728094" stroke-width="4" stroke-linecap="round"/>
   <path d="M24 ${eye + 6} V${seat - 3} H43 L47 98 h5" stroke="#27354e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
   <circle cx="24" cy="${eye}" r="6" fill="#27354e"/><circle cx="${x0}" cy="${eye}" r="2.5" fill="${color}" stroke="white"/>
-  ${s.wall ? `<path d="M${x + 4} ${y(h) - 5}V101" stroke="#adbac6" stroke-width="3"/>` : `<path d="M${x} ${y(low)}V${y(s.base)}" stroke="#222e46" stroke-width="4"/><rect x="${x - 9}" y="${y(s.base)}" height="${s.base * scale}" width="18" fill="#c29b6b"/>`}
-  <path d="M${x} ${y(h)}V${y(low)}" stroke="#1d3047" stroke-width="5" stroke-linecap="round"/>
+  ${s.wall ? `<path d="M${x + Math.max(4, scale * mountShape(s, panel).toFace)} ${y(h) - 5}V101" stroke="#adbac6" stroke-width="3"/>` : `<path d="M${x} ${y(low)}V${y(s.base)}" stroke="#222e46" stroke-width="4"/><rect x="${x - 9}" y="${y(s.base)}" height="${s.base * scale}" width="18" fill="#c29b6b"/>`}
+  <path d="M${x - lean} ${y(h)}L${x + lean} ${y(low)}" stroke="#1d3047" stroke-width="5" stroke-linecap="round"/>
   <circle cx="${x}" cy="${centre}" r="3.4" fill="${color}" stroke="white"/>
   <text x="${x + 10}" y="${centre + 4}" font-weight="750">${length(s.centre)}</text>
   <text x="9" y="116">Eyes at ${length(r.eye)}</text><text x="291" y="116" text-anchor="end">${m(r.m.flat)} along floor</text>

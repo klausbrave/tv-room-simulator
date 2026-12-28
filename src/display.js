@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { rad } from './study.mjs'
+import { rad, screenFrame } from './study.mjs'
 
 // Match daylight.openingAt in room coordinates. The 17x9 grid is for counts
 // and occlusion. A separate fragment test keeps even a small reflection sharp.
@@ -45,7 +45,9 @@ if(resolvable>0.){
 if(simulate){
   vec3 incident=normalize(roomPos-viewerEye);
   float facing=dot(-incident,displayNormal);
-  float theta=acos(clamp(facing/max(.000001,length(incident.xz)),0.,1.));
+  // Loss is measured on the horizontal axis. Tilt changes reflection
+  // geometry without inventing a vertical brightness calibration.
+  float theta=acos(clamp(dot(-normalize(incident.xz+vec2(.0000001)),normalize(displayNormal.xz)),0.,1.));
   float side=min(theta/.78539816,1.);
   outgoingLight*=1.-sideLoss*side*side;
   if(skyExposure>0.&&facing>0.){
@@ -111,11 +113,10 @@ export function bindDisplays(scene, { W, D, openings }) {
     U.simulate.value = !!frame
     if (!frame) return
     const { light, eye } = frame
-    const a = state.points.tv.a * rad,
-      az = light.az * rad,
+    const az = light.az * rad,
       alt = light.alt * rad
     U.viewerEye.value.fromArray(eye)
-    U.displayNormal.value.set(Math.sin(a), 0, Math.cos(a))
+    U.displayNormal.value.fromArray(screenFrame(state).normal)
     U.solarRay.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt))
     if (light.mode !== 'sun') U.solarRay.value.set(0, 0, 0)
     U.sideLoss.value = (p.loss45 || 0) / 100

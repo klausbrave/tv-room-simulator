@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { detail, glazing } from './detail.js'
+import { screenFrame } from './study.mjs'
 
 // Imported meshes have mixed texture coordinates and some have none.
 // Project in metres on the dominant plane once, before any furniture moves.
@@ -242,12 +243,9 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     ambient.needsUpdate = true
   }
   sync.glass = (s, sp, mode, light) => {
-    const tv = s.points.tv,
-      a = (tv.a * Math.PI) / 180
-    panes.tvNormal.value.set(Math.sin(a), 0, Math.cos(a))
-    panes.tvPos.value
-      .set(tv.x, s.centre, tv.z)
-      .addScaledVector(panes.tvNormal.value, s.wall ? 0.04 : 0.02)
+    const face = screenFrame(s)
+    panes.tvNormal.value.fromArray(face.normal)
+    panes.tvPos.value.fromArray(face.origin)
     panes.tvWidth.value = sp.active
     panes.roomPicture.value = display?.map || panes.outdoors.value
     panes.roomDay.value = light ? Math.max(0, Math.min(1, (light.alt + 6) / 16)) : 1

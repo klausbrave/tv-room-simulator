@@ -54,8 +54,17 @@ export function volumes(points, showTV = true, state) {
       const top = state?.base || 0.45,
         mounted = state?.wall
       if (!mounted) box(state?.cabinet || w, top, d, top / 2, 0, [0.32, 0.132, 0.065])
-      const height = state?.centre ? (h - state.centre) * 2 : Math.max(0.12, h - top)
-      box(mounted ? w : w * 0.86, height, 0.06, mounted ? height * 0.5 : h - height * 0.5)
+      const height = mounted
+        ? h - p.y
+        : state?.centre
+          ? (h - state.centre) * 2
+          : Math.max(0.12, h - top)
+      box(
+        mounted ? w : w * 0.86,
+        height,
+        mounted ? d : 0.06,
+        mounted ? height * 0.5 : h - height * 0.5,
+      )
     } else if (
       key === 'desk' ||
       key.includes('table') ||

@@ -17,7 +17,60 @@
   -webkit-touch-callout: none;
   touch-action: none;
 }
-#space #itemTools button {
+#toolDock:empty,
+#toolDock:has(> [hidden]) {
+  display: none;
+}
+#toolDock {
+  padding: 5px 9px;
+  background: #f2f4fb;
+  border-top: 1px solid #d9dff4;
+  flex: none;
+}
+#toolDock #itemTools {
+  position: static;
+  width: 100%;
+  max-width: 570px;
+  margin: 0 auto;
+  box-shadow: none;
+  padding: 4px 7px;
+  border-radius: 12px;
+}
+#toolDock #itemTools .itemHeading {
+  margin-bottom: 3px;
+}
+#toolDock #itemTools #handleTip {
+  margin-top: 3px;
+}
+@media (max-width: 780px) {
+  body:has(> #toolDock > #itemTools:not([hidden])) {
+    /* Reserve the same canvas height as the closed layout, avoiding
+       an apparent zoom when the handles are opened or enlarged. */
+    grid-template-rows: 96px clamp(246px, 100dvh - 467px, 44dvh) auto 61px minmax(310px, 1fr);
+  }
+  body:has(> #toolDock > #itemTools:not([hidden])) #panel {
+    grid-row: 5;
+  }
+  body:has(> #toolDock > #itemTools:not([hidden])) #readings {
+    grid-row: 4;
+  }
+  body > #toolDock {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+@media (max-height: 470px) and (min-width: 781px) {
+  #toolDock #itemTools button {
+    min-height: 29px;
+  }
+  #toolDock #itemTools #aimShortcuts button {
+    min-height: 29px;
+  }
+  #toolDock #itemTools #itemSteps button {
+    min-height: 29px;
+  }
+}
+:is(#space, #toolDock) #itemTools button {
   min-height: 35px;
   font-size: 12px;
   font-weight: 750;
@@ -31,18 +84,19 @@
   gap: 5px;
   touch-action: none;
 }
-#space #itemTools button:hover,
-#space #itemTools button[aria-expanded='true'] {
+:is(#space, #toolDock) #itemTools button:hover,
+:is(#space, #toolDock) #itemTools button[aria-expanded='true'] {
   color: #213dbb;
   background: #e3e9ff;
 }
-#space #itemTools svg {
+:is(#space, #toolDock) #itemTools svg {
   width: 16px;
   height: 16px;
   flex: none;
 }
 .itemHeading,
 .itemHandles,
+#aimShortcuts,
 #itemSteps {
   display: flex;
   align-items: center;
@@ -58,42 +112,43 @@
   overflow: hidden;
   font-weight: 800;
 }
-#space #itemTools .itemHeading button {
+:is(#space, #toolDock) #itemTools .itemHeading button {
   min-height: 28px;
   padding: 3px 5px;
   color: #344cbd;
   background: transparent;
 }
-#space #itemTools .itemHeading button:hover {
+:is(#space, #toolDock) #itemTools .itemHeading button:hover {
   background: #eff2fe;
 }
-#space #itemTools #itemDone {
+:is(#space, #toolDock) #itemTools #itemDone {
   min-width: 30px;
   background: #edf1fe;
 }
-#space #itemTools #itemDone svg {
+:is(#space, #toolDock) #itemTools #itemDone svg {
   stroke-width: 2.6;
 }
 #itemTools .itemHandles button {
   flex: auto;
   cursor: ew-resize;
 }
-#space #itemTools #moveGrip {
+:is(#space, #toolDock) #itemTools #moveGrip {
   cursor: move;
   color: white;
   background: var(--accent);
   min-width: 75px;
 }
-#space #itemTools.mounted #moveGrip {
+:is(#space, #toolDock) #itemTools.mounted #moveGrip {
   cursor: grab;
 }
-#space #itemTools #moveGrip:hover {
+:is(#space, #toolDock) #itemTools #moveGrip:hover {
   background: #2542bc;
 }
-#space #itemTools #liftGrip {
+:is(#space, #toolDock) #itemTools #liftGrip,
+:is(#space, #toolDock) #itemTools #tiltGrip {
   cursor: ns-resize;
 }
-#space #itemTools .itemHandles .holding {
+:is(#space, #toolDock) #itemTools .itemHandles .holding {
   background: #223663;
   color: white;
 }
@@ -122,23 +177,66 @@
 #itemSteps {
   margin-top: 5px;
 }
+:is(#space, #toolDock) #itemTools #aimMount {
+  background: #edf1fe;
+}
+:is(#space, #toolDock) #itemTools #aimMount[aria-pressed='true'],
+:is(#space, #toolDock) #itemTools #swivelGrip {
+  background: var(--accent);
+  color: white;
+}
+#aimShortcuts {
+  margin-top: 5px;
+}
+:is(#space, #toolDock) #aimShortcuts button {
+  flex: 1;
+  padding: 4px;
+  min-height: 30px;
+}
+#itemTools.aiming #itemSteps button span {
+  transform: none;
+}
+#aimLine {
+  font-size: 12px;
+  font-weight: 650;
+}
+#aimLine small {
+  display: block;
+  color: #52627c;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+#aimLine button {
+  background: #edf1fe;
+  color: #243fbe;
+  flex: none;
+  min-width: 75px;
+}
+#aimLine .row {
+  margin-top: 8px;
+}
 #itemTools #handleTip.locked {
   color: #9a4315;
   font-weight: 700;
 }
-#space #itemTools button:disabled {
+:is(#space, #toolDock) #itemTools button:disabled {
   cursor: default;
 }
-#space #itemTools #itemSteps button {
+:is(#space, #toolDock) #itemTools #itemSteps button {
   flex: 1;
   font-size: 16px;
   padding: 0;
 }
 @media (pointer: coarse) {
-  #space #itemTools button {
+  :is(#space, #toolDock) #itemTools #aimShortcuts button {
+    min-height: 37px;
+  }
+  :is(#space, #toolDock) #itemTools button {
     min-height: 42px;
   }
-  #space #itemTools .itemHeading button {
+  :is(#space, #toolDock) #itemTools .itemHeading button {
     min-height: 32px;
     min-width: 36px;
   }

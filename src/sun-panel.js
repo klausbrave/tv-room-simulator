@@ -275,6 +275,7 @@ export function bindSun({
       s.points.tv.x,
       s.points.tv.z,
       s.points.tv.a,
+      s.tvTilt,
       sp.active,
       s.centre,
       s.wall,

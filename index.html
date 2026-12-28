@@ -136,6 +136,7 @@
       <section id="itemTools" hidden aria-labelledby="itemName">
         <div class="itemHeading">
           <strong id="itemName"></strong>
+          <button id="aimMount" hidden aria-pressed="false" title="Swivel or tilt the screen">Aim TV</button>
           <button id="itemInspect">Inspect</button>
           <button id="itemDone" aria-label="Done editing" title="Done (Esc)"><i data-lucide="check"></i></button>
         </div>
@@ -149,12 +150,18 @@
           <button id="liftGrip" aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag up or down to set the TV centre height. Click for fine adjustments.">
             <i data-lucide="move-vertical"></i>Height <output id="liftValue"></output>
           </button>
+          <button id="swivelGrip" hidden aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag left or right as you face the screen. Tap for steps.">Swivel <output id="swivelValue"></output></button>
+          <button id="tiltGrip" hidden aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag up or down to tilt the screen. Tap for steps.">Tilt <output id="tiltValue"></output></button>
         </div>
         <div id="itemSteps" hidden>
           <button data-step="left" aria-label="Move left"><span>←</span></button>
           <button data-step="up" aria-label="Move up">↑</button>
           <button data-step="down" aria-label="Move down">↓</button>
           <button data-step="right" aria-label="Move right"><span>→</span></button>
+        </div>
+        <div id="aimShortcuts" hidden>
+          <button id="faceViewer" title="Point the TV at the selected seat within the modelled range">Face seat</button>
+          <button id="flatMount" title="Reset both angles and fold the arm back">Reset angles</button>
         </div>
         <div id="handleTip"></div>
       </section>
@@ -232,6 +239,7 @@
         <img alt="" src="/screen.svg" width="54" height="54" /><span>Setting up the lounge…</span>
       </div>
     </main>
+    <div id="toolDock"></div>
     <div id="readings"></div>
     <aside id="panel">
       <div id="tabs">
@@ -296,6 +304,10 @@
               <option value="right">Heat pump wall</option>
               <option value="front">Bookcase wall</option>
             </select>
+          </div>
+          <div id="aimLine" hidden>
+            <div class="row"><span id="aimSummary"></span><button id="editAim">Aim TV</button></div>
+            <small id="aimDistance"></small>
           </div>
 
           <div class="rule"></div>
@@ -561,10 +573,15 @@
         <details>
           <summary>How to read this study</summary>
           <p>
-            Drag to orbit in 3D or pan in the plan. Select an item and drag its Move or Rotate handle.
-            For a wall-mounted TV, drag Slide along the wall and Height up or down. Sofa view looks directly
-            at the screen with a fixed horizontal camera angle. The view shows relative size, not
-            life-size pixels.
+            Drag to orbit in 3D or pan in the plan, even over furniture. Tap an item to show its Move
+            and Rotate handles. Drag Rotate for a precise turn or tap it for 90°. Press Escape during
+            a drag to cancel.
+          </p>
+          <p>
+            For a wall-mounted TV, drag Slide along the wall and Height up or down. Choose Aim TV to
+            swivel or tilt the screen. Face seat aims at the selected viewer once. The model allows
+            up to 45° of swivel and 15° of tilt each way. Check your bracket’s reach and limits.
+            Sofa view shows relative size with a fixed horizontal camera angle.
           </p>
           <p>
             Distance runs from the selected eye point to screen centre. Screen angle is the horizontal

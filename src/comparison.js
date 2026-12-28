@@ -1,7 +1,8 @@
 import { byModel, models, asOf, bench } from './models.js'
 import { evaluate } from './daylight.js'
+import { mountShape } from './mount.js'
 import { cols, gridRows, grades } from './sightlines.js'
-import { local, norm, span } from './study.mjs'
+import { local, norm, span, screenFrame } from './study.mjs'
 import { bearingText } from './solar.js'
 import { coveringsFor, daylightOpenings, glazed as glass } from './window-light.js'
 import { units } from './units.js'
@@ -51,7 +52,8 @@ export function screenMap(row, sun) {
 export function plan(result, dims, index) {
   const { W, D } = dims,
     { state: s, analysis, light, panel } = result,
-    tv = s.points.tv
+    tv = s.points.tv,
+    { forward } = screenFrame(s)
   const point = (x, z) => x + ',' + z
   const line = (p, q, col, width) =>
     `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${col}" stroke-width="${width}"/>`
@@ -97,17 +99,19 @@ export function plan(result, dims, index) {
          .join(' ')}"/>`,
    )
    .join('')}
- ${marks}${line(local(tv, -panel.w / 2, 0), local(tv, panel.w / 2, 0), '#14243a', 0.14)}</svg>`
+ ${marks}${line(local(tv, -panel.w / 2, forward), local(tv, panel.w / 2, forward), '#14243a', 0.14)}</svg>`
 }
 function fitNote(result, dims, solids) {
   const { state: s, panel: p } = result,
     tv = s.points.tv
-  if (s.centre + p.h / 2 > dims.H || s.centre - p.h / 2 < 0) return 'Check vertical clearance.'
+  if (s.wall ? tv.h > dims.H || tv.y < 0 : s.centre + p.h / 2 > dims.H || s.centre - p.h / 2 < 0)
+    return 'Check vertical clearance.'
   if (s.wall) {
     const [lo, hi] = solids[s.side],
       along = ['left', 'right'].includes(s.side) ? tv.z : tv.x
-    if (p.w > hi - lo) return 'Too wide for this solid wall.'
-    if (along - p.w / 2 < lo || along + p.w / 2 > hi)
+    const { width } = mountShape(s, p)
+    if (width > hi - lo) return 'Too wide for this solid wall.'
+    if (result.mountShifted || along - width / 2 < lo - 1e-7 || along + width / 2 > hi + 1e-7)
       return 'Applying this TV shifts the mount along the wall.'
   } else {
     const test = { ...tv, w: Math.max(s.cabinet, p.w) }
@@ -271,8 +275,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
       : 'Both use your TV position. Pin A to test a second layout or change the light for B alone.'
     const room = state()
     const results = {
-      A: evaluate(pinned?.room || room, selection.A, dims, pinned?.light || light),
-      B: evaluate(room, selection.B, dims, light),
+      A: evaluate(pinned?.room || room, selection.A, dims, pinned?.light || light, solids),
+      B: evaluate(room, selection.B, dims, light, solids),
     }
     const { A, B } = results
     compareSummary(A, B)

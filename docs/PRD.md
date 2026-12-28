@@ -33,7 +33,7 @@ Someone with a tape measure and a phone should be able to compare two credible w
 - The largest source of error is often the input. A reversed compass, estimated eye level, missing overhang or open-plan kitchen can dominate a precise calculation. Before buying, remeasure and mark the panel and furniture on the floor or wall with tape.
 - “Photorealistic” can imply precision the model lacks. Evaluate carpet scale, upholstery, daylight, grounding and shadows with side-by-side room views. Keep interactive geometry even when decorative detail is simplified.
 - A deal on a used sofa changes the constraints. Future work should support independent product candidates, budget totals, room-entry clearances, multiple sockets and a locked item list. A cable route is a planning estimate. It does not resolve crossings, installation or safety.
-- A rectangular plan cannot represent every home. Recesses, angled walls, bay windows, swivel mounts, swinging doors, radiators, uneven sunlight, speakers’ directivity and measured bass response need distinct models. Treat these as gaps until verified.
+- A rectangular plan cannot represent every home. Recesses, angled walls, bay windows, model-specific bracket reach and stops, swinging doors, radiators, uneven sunlight, speakers’ directivity and measured bass response need distinct models. Treat these as gaps until verified.
 
 ## Release checks
 - Reproduce a small rental from measurements on a phone, reject a window that crosses a corner, resize and add a second seat without losing the draft. Confirm the original example still opens.

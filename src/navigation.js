@@ -38,7 +38,8 @@ export function walkObstacles(state, panel, showTV = true) {
     if (id !== 'tv') add(p)
     else if (showTV) {
       if (!state.wall) add(p, state.cabinet, state.base, 0.42, 0)
-      add(p, panel.w, panel.h, 0.09, state.centre - panel.h / 2)
+      if (state.wall && state.tvTilt) add(p, panel.w, p.h - p.y, p.d, p.y)
+      else add(p, panel.w, panel.h, 0.09, state.centre - panel.h / 2)
     }
   }
   return boxes

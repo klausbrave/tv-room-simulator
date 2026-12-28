@@ -7,6 +7,7 @@ import {
   norm,
   rad,
   sight,
+  screenFrame,
   vec,
   intersects,
   constrain,
@@ -107,6 +108,8 @@ export function groupLayout(s, count = 8, name = 'audience') {
   Object.assign(s, {
     size,
     wall: false,
+    swivel: 0,
+    tvTilt: 0,
     base,
     cabinet,
     height: 1.19,
@@ -200,13 +203,11 @@ function crossesBox(a, b, box) {
 // alone can miss a head partway between the centre and a corner.
 export const cols = 17,
   gridRows = 9
-function screenSamples(panel, s, m) {
-  const along = vec(s.points.tv.a + 90)
+export function screenSamples(panel, face) {
   return Array.from({ length: cols * gridRows }, (_, i) => {
     const u = ((i % cols) + 0.5) / cols - 0.5,
       v = 0.5 - (Math.floor(i / cols) + 0.5) / gridRows
-    const end = add(m.target, along, u * panel.active)
-    return [end[0], s.centre + (v * panel.active * 9) / 16, end[1]]
+    return face.point(u * panel.active, (v * panel.active * 9) / 16)
   })
 }
 function occlusion(row, rows, boxes, samples) {
@@ -303,7 +304,7 @@ export function analyse(s, panel) {
       // Above the cushion a seat has a high back and an open front.
       return [box(0, p.d, cushionHeight(id, p) + 0.1), box(-0.36 * p.d, 0.28 * p.d, p.h)]
     })
-  const samples = screenSamples(panel, s, rows[0].m)
+  const samples = screenSamples(panel, screenFrame(s))
   for (const r of rows) {
     r.block = occlusion(r, rows, boxes, samples)
     Object.assign(r, rate(r.m, r.block))
@@ -346,7 +347,7 @@ export function fitAtAngle(s, panel, target, W, D) {
   const [x, z] = local(
     tv,
     seatOffset(piece, s.seat),
-    (s.wall ? 0.04 : 0.02) + imageRadius(panel, target) - 0.09,
+    screenFrame(s).forward + imageRadius(panel, target) - 0.09,
   )
   const p = { ...piece, x, z, a: norm(tv.a + 180) }
   constrain(p, W, D)

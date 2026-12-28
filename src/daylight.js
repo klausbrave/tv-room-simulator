@@ -1,5 +1,7 @@
-import { axis, dot, rad } from './study.mjs'
-import { cols, gridRows, analyse } from './sightlines.js'
+import { screenFrame, rad } from './study.mjs'
+import { cols, gridRows, analyse, screenSamples } from './sightlines.js'
+import { wallPose } from './mount.js'
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 // Project a ray from a point on the display to the first room boundary.
 // Coordinates on each wall run clockwise, as in room.js.
@@ -38,26 +40,24 @@ export function lighting(
   { mode = 'day', closed = [], panes, az = 135, alt = 10 } = {},
 ) {
   if (panes) dims = { ...dims, openings: panes }
-  const [u, n] = axis(s.points.tv)
-  const [tx, tz] = analysis.focus.m.target
+  const face = screenFrame(s, s.points.tv, analysis.focus.m.target)
+  const { origin, right, up, normal: n } = face
   const w = panel.active,
     h = (w * 9) / 16
-  const sun = [Math.sin(az * rad), -Math.cos(az * rad)],
-    front = dot(sun, n)
-  const elevation = Math.tan(alt * rad)
+  const sun = [Math.sin(az * rad), Math.tan(alt * rad), -Math.cos(az * rad)],
+    front = dot3(sun, n)
   const lit = mode === 'sun' && front > 1e-6
   const isOpen = (id) => id >= 0 && !closed.includes(id) && mode !== 'night'
-  const cells = Array.from({ length: cols * gridRows }, (_, i) => {
-    const a = (((i % cols) + 0.5) / cols - 0.5) * w
-    const y = s.centre + (0.5 - (Math.floor(i / cols) + 0.5) / gridRows) * h
-    const x = tx + u[0] * a,
-      z = tz + u[1] * a
-    const id = lit ? openingAt(dims, x, y, z, sun[0], elevation, sun[1]) : -1
+  const cells = screenSamples(panel, face).map(([x, y, z]) => {
+    const id = lit ? openingAt(dims, x, y, z, ...sun) : -1
     return { x, y, z, lit: isOpen(id) }
   })
   const rows = analysis.rows.map(({ m, eye, block }) => {
     const sources = new Set()
-    // Trace the reflected eye ray towards the opening, with the screen as a vertical mirror.
+    // Reflect the viewer once across the actual plane, then trace from
+    // that virtual eye through the same points used for seat occlusion.
+    const r = [m.eye[0] - origin[0], eye - origin[1], m.eye[1] - origin[2]]
+    const depth = dot3(r, n)
     const window = [],
       masked = new Set(block.mask)
     if (!m.behind && mode !== 'night') {
@@ -68,9 +68,9 @@ export function lighting(
           x,
           y,
           z,
-          2 * m.perp * n[0] - (m.eye[0] - x),
-          y - eye,
-          2 * m.perp * n[1] - (m.eye[1] - z),
+          2 * depth * n[0] - (m.eye[0] - x),
+          2 * depth * n[1] + y - eye,
+          2 * depth * n[2] - (m.eye[1] - z),
         )
         if (!isOpen(a)) return
         sources.add(a)
@@ -80,11 +80,11 @@ export function lighting(
     let glint = null
     if (lit && !m.behind) {
       // From the eye reflected behind the panel, intersect the sun direction with the plane.
-      const scale = m.perp / front
-      const a = m.shift + dot(sun, u) * scale
-      const y = eye + elevation * scale
+      const scale = depth / front
+      const a = dot3(r, right) + dot3(sun, right) * scale
+      const y = dot3(r, up) + dot3(sun, up) * scale
       const fx = 0.5 + a / w,
-        fy = 0.5 - (y - s.centre) / h
+        fy = 0.5 - y / h
       if (
         fx >= 0 &&
         fx < 1 &&
@@ -92,7 +92,7 @@ export function lighting(
         fy < 1 &&
         !masked.has(Math.floor(fy * gridRows) * cols + Math.floor(fx * cols))
       ) {
-        const id = openingAt(dims, tx + u[0] * a, y, tz + u[1] * a, sun[0], elevation, sun[1])
+        const id = openingAt(dims, ...face.point(a, y), ...sun)
         if (isOpen(id)) {
           glint = [fx, fy]
           sources.add(id)
@@ -109,12 +109,19 @@ export function lighting(
   }
 }
 
-// Keep TV centre in plan fixed across the two comparisons. The selected stand
-// changes the screen height. Only the explicit Apply button moves a real object.
-export function evaluate(s, panel, dims, light) {
+// Compare without moving the actual layout. An angled mount has to extend
+// farther for a wider case, so each option gets its own screen plane.
+export function evaluate(s, panel, dims, light, solids) {
   const centre = s.wall ? s.height : s.base + panel.lift + panel.h / 2
   const state = { ...s, centre }
+  let mountShifted = false
+  if (s.wall && solids) {
+    const tv = wallPose(s, panel, dims, solids[s.side])
+    const along = ['left', 'right'].includes(s.side) ? 'z' : 'x'
+    mountShifted = Math.abs(tv[along] - s.points.tv[along]) > 1e-7
+    state.points = { ...s.points, tv }
+  }
   const analysis = analyse(state, panel)
   const lightingData = lighting(state, panel, dims, analysis, light)
-  return { panel, state, light, analysis, lighting: lightingData }
+  return { panel, state, light, analysis, lighting: lightingData, mountShifted }
 }

@@ -1,5 +1,6 @@
 import { units } from './units.js'
 import { wallDirection } from './gestures.js'
+import { swivelLimit, tiltLimit } from './mount.js'
 import './placement.css'
 
 const $ = (id) => document.getElementById(id)
@@ -18,9 +19,18 @@ export function placementTools({
   turn,
   step,
   limits,
+  aim,
 }) {
   const el = $('itemTools')
-  const handles = { move: $('moveGrip'), turn: $('grip'), lift: $('liftGrip') }
+  const dock = $('toolDock')
+  const narrow = matchMedia('(max-width:780px)')
+  const handles = {
+    move: $('moveGrip'),
+    turn: $('grip'),
+    lift: $('liftGrip'),
+    swivel: $('swivelGrip'),
+    tilt: $('tiltGrip'),
+  }
   const steps = $('itemSteps')
   const arrow = Object.fromEntries(
     [...steps.children].map((button) => [button.dataset.step, button]),
@@ -28,16 +38,33 @@ export function placementTools({
   let target = null,
     expanded = null,
     mount = false,
+    aiming = false,
     current = null,
     side
-  function select(item) {
+  function select(item, showAim = false) {
     target = item
+    aiming = item === 'tv' && showAim
     expanded = null
     side = null
     if (!target) el.hidden = true
     refresh()
   }
   $('itemDone').onclick = done
+  $('aimMount').onclick = () => {
+    if (current) return
+    aiming = !aiming
+    expanded = null
+    side = null
+    refresh()
+  }
+  $('faceViewer').onclick = () => {
+    expanded = null
+    aim('seat')
+  }
+  $('flatMount').onclick = () => {
+    expanded = null
+    aim('flat')
+  }
   $('itemInspect').onclick = () => (target === 'bookshelf' && books ? books() : inspect())
   function press(kind, e) {
     if (kind === 'turn') return turn(-90, e.shiftKey)
@@ -83,9 +110,29 @@ export function placementTools({
     e.stopPropagation()
     turn((e.key === 'ArrowRight' ? -1 : 1) * (e.shiftKey ? 15 : 1), true)
   }
-  for (const button of steps.children) button.onclick = (e) => step(button.dataset.step, e.shiftKey)
+  function nudge(dir, large) {
+    if (aiming) aim(dir, large)
+    else step(dir, large)
+  }
+  for (const button of steps.children)
+    button.onclick = (e) => nudge(button.dataset.step, e.shiftKey)
 
-  function tip(s, p, locked) {
+  function tip(s, p, locked, bounds) {
+    if (aiming) {
+      if (expanded)
+        return matchMedia('(pointer: coarse)').matches
+          ? 'Tap for 1° steps'
+          : '1° steps · Hold Shift for 5°'
+      const offset = bounds.incidence
+      const atLimit = Math.abs(s.swivel) === swivelLimit || Math.abs(s.tvTilt) === tiltLimit
+      const suffix =
+        atLimit && offset > 1
+          ? 'Travel limit'
+          : s.swivel || s.tvTilt
+            ? '≈ ' + units.length(bounds.toFace, 1) + ' from wall'
+            : 'Drag or tap'
+      return offset.toFixed(1) + '° off centre · ' + suffix
+    }
     if (current?.kind === 'move') {
       if (!mount) return 'X ' + units.length(p.x, 1) + '  ·  Z ' + units.length(p.z, 1)
       return ['left', 'right'].includes(s.side)
@@ -111,30 +158,60 @@ export function placementTools({
     const wall = target === 'tv' && s.wall
     if (mount !== wall) expanded = null
     mount = wall
+    if (!wall) aiming = false
     const bounds = wall ? limits() : null
     const fixed = wall && bounds.room < 0.0001
     handles.move.disabled = fixed
     if (fixed && expanded === 'move') expanded = null
     el.classList.toggle('mounted', wall)
+    el.classList.toggle('aiming', aiming)
     $('itemName').textContent = name
     $('itemInspect').textContent = target === 'bookshelf' && books ? 'Books' : 'Inspect'
+    $('aimMount').hidden = !wall
+    $('aimMount').textContent = aiming ? 'Position' : 'Aim TV'
+    $('aimMount').title = aiming ? 'Return to slide and height' : 'Swivel or tilt the screen'
+    $('aimMount').setAttribute('aria-pressed', String(aiming))
     handles.turn.hidden = wall
-    handles.lift.hidden = !wall
+    handles.move.hidden = aiming
+    handles.lift.hidden = !wall || aiming
+    handles.swivel.hidden = handles.tilt.hidden = $('aimShortcuts').hidden = !aiming
+    if (aiming) {
+      $('swivelValue').textContent =
+        Math.abs(s.swivel) + '°' + (s.swivel < 0 ? ' L' : s.swivel > 0 ? ' R' : '')
+      $('tiltValue').textContent =
+        Math.abs(s.tvTilt) + '°' + (s.tvTilt < 0 ? ' up' : s.tvTilt > 0 ? ' down' : '')
+      $('flatMount').disabled = !s.swivel && !s.tvTilt
+      const number = s.people.findIndex((p) => p.sofa === s.sofa && p.seat === s.seat) + 1
+      $('faceViewer').textContent = number ? 'Face seat ' + number : 'Face seat'
+      $('faceViewer').title =
+        'Aim at the current seat · ' + bounds.incidence.toFixed(1) + '° from straight on'
+    }
     handles.move.querySelector('span').textContent = wall ? 'Slide' : 'Move'
     const angle = (((Math.round(-p.a) % 360) + 360) % 360) + '°'
     $('turnAngle').textContent = angle
     $('liftValue').textContent = units.length(s.height, 1)
-    handles.move.setAttribute('aria-expanded', String(expanded === 'move'))
-    handles.lift.setAttribute('aria-expanded', String(expanded === 'lift'))
+    for (const k of ['move', 'lift', 'swivel', 'tilt'])
+      handles[k].setAttribute('aria-expanded', String(expanded === k))
     handles.move.title = wall
       ? 'Drag along the wall or click for small steps'
       : 'Drag to place or click for small steps'
     steps.hidden = !expanded
     for (const button of steps.children) {
       const vertical = ['up', 'down'].includes(button.dataset.step)
-      button.hidden = wall && vertical !== (expanded === 'lift')
+      button.hidden = wall && vertical !== (expanded === 'lift' || expanded === 'tilt')
       button.disabled =
         wall && vertical && (button.dataset.step === 'up' ? bounds.high : bounds.low)
+    }
+    if (aiming && expanded) {
+      for (const [dir, what, limit] of [
+        ['left', 'Swivel left', s.swivel <= -swivelLimit],
+        ['right', 'Swivel right', s.swivel >= swivelLimit],
+        ['up', 'Tilt up', s.tvTilt <= -tiltLimit],
+        ['down', 'Tilt down', s.tvTilt >= tiltLimit],
+      ]) {
+        arrow[dir].setAttribute('aria-label', what)
+        arrow[dir].disabled = limit
+      }
     }
     let locked = ''
     if (fixed) {
@@ -144,8 +221,8 @@ export function placementTools({
           : 'Slide locked · no wall space left'
       handles.move.title = locked
     }
-    $('handleTip').textContent = tip(s, p, locked)
-    $('handleTip').classList.toggle('locked', fixed && !expanded && !current)
+    $('handleTip').textContent = tip(s, p, locked, bounds)
+    $('handleTip').classList.toggle('locked', !aiming && fixed && !expanded && !current)
   }
 
   function place(bounds, width, height, axis) {
@@ -157,7 +234,7 @@ export function placementTools({
     if (axis) {
       const { angle, vertical, sign } = wallDirection(axis)
       el.style.setProperty('--slide-angle', angle + 'deg')
-      if (expanded) {
+      if (expanded && !aiming) {
         const { near, far } = limits()
         arrow.left.disabled = (sign > 0 ? near : far) <= 1e-7
         arrow.right.disabled = (sign > 0 ? far : near) <= 1e-7
@@ -176,7 +253,18 @@ export function placementTools({
       for (const button of steps.children)
         button.setAttribute('aria-label', 'Move ' + button.dataset.step)
     }
+    // Keep the room visible on small screens. Moving a captured node can
+    // drop pointer capture, so change its parent only between gestures.
+    const beside = !narrow.matches && height < 365
+    const docked = beside || narrow.matches
+    if (!current) {
+      const anchor = beside ? $('tabs') : $('readings')
+      if (docked && dock.nextElementSibling !== anchor) anchor.before(dock)
+      const container = docked ? dock : $('space')
+      if (el.parentElement !== container) container.appendChild(el)
+    }
     el.hidden = false
+    if (el.parentElement === dock) return
     const w = el.offsetWidth,
       h = el.offsetHeight
     const x = clamp((left + right) / 2, 9 + w / 2, width - w / 2 - 9)
@@ -200,6 +288,7 @@ export function placementTools({
   return {
     select,
     cancel,
+    nudge,
     update,
     place,
     get active() {

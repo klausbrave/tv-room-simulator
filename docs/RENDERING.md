@@ -11,6 +11,12 @@
 
 The camera preview is a design aid. It cannot measure a panel’s luminance, reproduce a particular coating or certify a glare-free installation. Local time changes the sun direction. Cloud cover, the actual neighbouring buildings and the exact trees outside remain unknown. The garden is illustrative and stays out of the solar calculations.
 
+## Aiming a wall-mounted screen
+
+Select a seat, switch to **Wall mount** and try **Aim TV → Face seat**. The model pivots around the centre of the picture. It holds the centre height fixed and extends the arm as needed to keep the nearest corner clear of the wall. A wider TV can need more reach at the same angle. The [mount model](../src/mount.js) uses an illustrative 80 mm case and backplate, 2 mm of wall clearance, up to 45° of swivel either way and up to 15° of tilt. The flat screen face starts 82 mm from the wall. Check the actual bracket dimensions, cable space and the TV manufacturer's installation instructions.
+
+The TV mesh, viewing measurements and sunlight checks use the same [screen plane](../src/study.mjs). Every viewing sample follows the tilted face. The aiming readout measures the full angle between its normal and the line to the viewer. The main off-axis reading measures only the horizontal component. Head turn depends on how the seat faces, and the angle of looking up or down depends on eye height and screen position. A tilt alone cannot fix a TV installed too high.
+
 ## What the references taught us
 
 - [Green Chair Apartment](https://green-chair-apartment.williamzxng.chatgpt.site/) pairs detailed geometry with distinct treatments for different surfaces. Its delivered client has separate geometry, surface and lighting data packs, material-specific shaders, shadow sampling and a reflected camera. Look at how fabric meets the floor and how a window lights the recess around it. Those transitions are useful quality checks even with the furniture removed.

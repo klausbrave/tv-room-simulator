@@ -132,6 +132,9 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
           ...s,
           points: { ...s.points, tv, [s.sofa]: seat },
           wall: mount,
+          // New positions are evaluated with the screen parallel to the wall.
+          swivel: 0,
+          tvTilt: 0,
           side,
           height,
           base,

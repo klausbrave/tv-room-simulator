@@ -2,6 +2,8 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import screens from './screens.json' with { type: 'json' }
+import { screenFrame, rad, vec } from './study.mjs'
+import { mountBearing, mountShape } from './mount.js'
 
 // Align the existing oak scan to individual boards. The grain runs along
 // each reed and across the entire width of the worktop.
@@ -536,6 +538,62 @@ function chassis(parts, sp, wall, feet, cabinetWidth) {
   finish(w / screens[65].w, h / screens[65].h, wall ? 0 : screens[65].lift)
 }
 
+// A telescoping support between the wall and the backplate. It is attached
+// to the TV for hiding and picking, but stays the same size when TVs change.
+function extensionArm(root) {
+  const frame = new T.Group()
+  frame.name = 'Adjustable wall arm'
+  frame.matrixAutoUpdate = false
+  root.add(frame)
+  const steel = new T.MeshStandardMaterial({ color: 0x34363a, roughness: 0.43, metalness: 0.62 })
+  const collar = new T.MeshStandardMaterial({ color: 0x50545c, roughness: 0.4, metalness: 0.58 })
+  const add = (geometry, material = steel) => {
+    const mesh = new T.Mesh(geometry, material)
+    mesh.castShadow = mesh.receiveShadow = true
+    frame.add(mesh)
+    return mesh
+  }
+  const plate = add(new RoundedBoxGeometry(0.178, 0.234, 0.014, 2, 0.005))
+  plate.position.z = 0.007
+  const beam = add(new RoundedBoxGeometry(0.043, 0.059, 1, 1, 0.004))
+  const sleeve = add(new RoundedBoxGeometry(0.056, 0.072, 1, 1, 0.005), collar)
+  const joint = add(new T.CylinderGeometry(0.025, 0.025, 0.089, 20))
+  const cap = add(new T.CylinderGeometry(0.022, 0.022, 0.092, 20), collar)
+  for (const x of [-0.065, 0.065])
+    for (const y of [-0.093, 0.093]) {
+      const bolt = add(new T.CylinderGeometry(0.006, 0.006, 0.005, 6), collar)
+      bolt.rotation.x = Math.PI / 2
+      bolt.position.set(x, y, 0.016)
+    }
+  const wall = new T.Matrix4(),
+    hinge = new T.Vector3()
+  return (s, sp, face) => {
+    frame.visible = !!(s.wall && (s.swivel || s.tvTilt))
+    if (!frame.visible) return
+    const bearing = mountBearing[s.side],
+      [nx, nz] = vec(bearing)
+    const tv = s.points.tv,
+      { inset } = mountShape(s, sp)
+    hinge.fromArray(face.point(0, -sp.h * 0.15, -0.076))
+    wall.makeRotationY(bearing * rad).setPosition(tv.x - nx * inset, hinge.y, tv.z - nz * inset)
+    root.updateMatrix()
+    frame.matrix.copy(root.matrix).invert().multiply(wall)
+    frame.matrixWorldNeedsUpdate = true
+    hinge.applyMatrix4(wall.invert())
+    const range = hinge.length()
+    for (const [bar, f] of [
+      [beam, 1],
+      [sleeve, 0.56],
+    ]) {
+      bar.rotation.y = Math.atan2(hinge.x, hinge.z)
+      bar.position.copy(hinge).multiplyScalar(f / 2)
+      bar.scale.z = range * f
+    }
+    joint.position.copy(hinge)
+    cap.position.copy(hinge)
+    joint.visible = cap.visible = range > 0.03
+  }
+}
 export function dressConsole({ sets }) {
   let oak
   sets.console.traverse((m) => {
@@ -550,12 +608,14 @@ export function dressConsole({ sets }) {
   coatedPanel(sets.wall, true, coating)
   const pedestal = batches(sets.pedestal, { metal, resin })
   const mount = batches(sets.wall, { metal, resin })
+  const fitArm = extensionArm(sets.wall)
   let last
   return function syncConsole(s, sp) {
     fitShelves()
-    const angle = (s.points.tv.a * Math.PI) / 180
+    const face = screenFrame(s)
+    fitArm(s, sp, face)
     const frost = sp.series === 'S95H' ? 1 : sp.panelFinish?.includes('satin') ? 0.38 : 0
-    coating.value.set(Math.sin(angle), 0, Math.cos(angle), frost)
+    coating.value.set(...face.normal, frost)
     const key = [sp.w, sp.h, sp.lift, sp.footWidth, sp.footDepth, sp.vesa, s.cabinet].join('|')
     if (last === key) return
     last = key
