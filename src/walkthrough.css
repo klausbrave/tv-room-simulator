@@ -8,7 +8,7 @@ body.touring #space {
   height: 100dvh;
   width: 100vw;
 }
-body.touring #space > :not(#stageGL, #tour, #hint2) {
+body.touring #space > :not(#stageGL, #tour, #hint2, #walkPad) {
   display: none !important;
 }
 body.touring #stageGL {
@@ -58,8 +58,48 @@ body.touring #hint2 {
   border-radius: 9px;
   padding: 9px 15px;
   bottom: 19px;
-  white-space: nowrap;
+  width: max-content;
   max-width: 97vw;
+  white-space: normal;
+  text-align: center;
+}
+#walkPad {
+  display: none;
+}
+@media (pointer: coarse) {
+  body[data-view='walk'] #walkPad {
+    position: absolute;
+    inset: auto 12px 54px;
+    display: grid;
+    pointer-events: none;
+    grid-template-columns: repeat(3, 42px) 1fr 52px;
+    gap: 4px;
+  }
+  #space #walkPad button[data-move] {
+    pointer-events: auto;
+    height: 42px;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    background: #ffffffe0;
+    padding: 0;
+    font-size: 20px;
+    grid-row: 2;
+  }
+  #space #walkPad button:active {
+    background: var(--accent);
+    color: white;
+  }
+  #space #walkPad button[data-move='KeyW'] {
+    grid-area: 1 / 2;
+  }
+  #space #walkPad button:is([data-move='KeyE'], [data-move='KeyQ']) {
+    font-size: 12px;
+    grid-column: 5;
+  }
+  #space #walkPad button[data-move='KeyE'] {
+    grid-row: 1;
+  }
 }
 #walkIn {
   margin: 0 0 14px;
@@ -81,5 +121,6 @@ body.touring #hint2 {
   }
   body.touring #hint2 {
     font-size: 10px;
+    bottom: 11px;
   }
 }

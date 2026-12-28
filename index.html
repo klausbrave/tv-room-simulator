@@ -28,7 +28,8 @@
       <nav aria-label="Camera">
         <button data-mode="3d"><i data-lucide="box"></i>3D room</button
         ><button data-mode="2d"><i data-lucide="scan"></i>Floor plan</button
-        ><button data-mode="seat"><i data-lucide="sofa"></i>Sofa view</button>
+        ><button data-mode="seat"><i data-lucide="sofa"></i>Sofa view</button
+        ><button data-mode="walk" title="Walk through the room (WASD)"><i data-lucide="footprints"></i>Walk</button>
       </nav>
       <div class="actions">
         <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
@@ -57,6 +58,7 @@
           <option value="cushions">Channel sofa</option>
           <option value="settee">Rolled arms</option>
           <option value="doors">Doorways</option>
+          <option value="glass">Glass blocks</option>
           <option value="shelves">Bookcase</option>
           <option value="rugs">Rugs</option>
         </select>
@@ -67,9 +69,17 @@
       <canvas
         id="stageGL"
         tabindex="0"
-        aria-label="WASD to move, Q down, E up, Shift for speed. Home resets the view. Drag furniture to move it in 3D or plan."
+        aria-label="W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Drag to look in Walk. Escape returns to the previous view. Drag furniture in 3D or plan."
       ></canvas>
       <svg id="guides" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="walkPad" role="group" aria-label="Walk controls">
+        <button data-move="KeyW" aria-label="Forward">↑</button>
+        <button data-move="KeyA" aria-label="Step left">←</button>
+        <button data-move="KeyS" aria-label="Back">↓</button>
+        <button data-move="KeyD" aria-label="Step right">→</button>
+        <button data-move="KeyE" aria-label="Raise eye height">Up</button>
+        <button data-move="KeyQ" aria-label="Lower eye height">Down</button>
+      </div>
       <button
         id="grip"
         hidden
@@ -114,6 +124,7 @@
         </button>
       </div>
       <div id="stageOptions">
+        <button id="mouseLook" title="Turn with the mouse without dragging. Esc releases the pointer." hidden>Mouse look</button>
         <button id="backRoom" hidden>Back to room</button>
         <button id="lines" title="Show sightlines" aria-label="Sightlines">
           <i data-lucide="view"></i><span>Sightlines</span>
@@ -499,8 +510,10 @@
             illustrative shapes. Follow the linked NZ specifications for your exact TV.
           </p>
           <p>
-            Sofa view starts at the selected sofa. Compare outlines the other panel size. Move with WASD,
-            Q down and E up. The readings stay tied to your sofa. Home returns you to the seat. The
+            From 3D room or Sofa view, press W to walk forward, S to step back, or A and D to sidestep.
+            Drag to turn, hold Shift to move faster, and use Q to lower your viewpoint or E to rise.
+            Escape returns to your previous view. The readings stay tied to your sofa.
+            In Sofa view, Compare outlines the other panel size. The
             console fixes the bottom edge. A wall mount fixes the centre.
           </p>
           <p>

@@ -39,7 +39,6 @@ function joinery(objects, model, dims, material) {
   const { W, D, openings } = dims,
     op = (key) => openings.find((x) => x.key === key)
   const hall = op('hall'),
-    glass = op('blocks'),
     kitchen = op('kitchen')
   const door = section(
     objects,
@@ -53,10 +52,7 @@ function joinery(objects, model, dims, material) {
   )
   const wall = section(objects, model, 'wall-hall', 'left', 0, 0, D, Math.PI / 2)
   objects['wall-left'].traverse((o) => {
-    if (
-      /^(Hall joinery|Nickel hardware|Latch|Glass mortar|Prismatic glass block)$/.test(o.material?.name)
-    )
-      o.visible = false
+    if (/^(Hall joinery|Nickel hardware|Latch)$/.test(o.material?.name)) o.visible = false
   })
   const trim = finish('#eee9de', { roughness: 0.49 }),
     shadow = finish('#bfb6a6'),
@@ -92,25 +88,6 @@ function joinery(objects, model, dims, material) {
   knob(wall, hall.far - 0.099, 0.932)
   for (const y of [0.24, 0.91, 1.72])
     block(wall, finish('#68654f', { metalness: 0.66 }), hall.near + 0.028, y, 0.004, 0.009, 0.079, 0.013)
-  const a = glass.near,
-    sw = (glass.far - a) / 3,
-    sh = glass.top / 10
-  block(wall, trim, a + sw * 1.5, sh * 5, -0.066, sw * 3, sh * 10, 0.083)
-  for (let j = 0; j <= 10; j++)
-    block(wall, trim, a + sw * 1.5, j * sh, -0.029, 3 * sw, 0.012, 0.08, 0.003)
-  for (let i = 0; i <= 3; i++) block(wall, trim, a + i * sw, sh * 5, -0.029, 0.014, 10 * sh, 0.08, 0.003)
-  for (let i = 0; i < 3; i++)
-    for (let j = 0; j < 10; j++) {
-      const [x, y, u, v] = material.regions[4]
-      const tile = new RoundedBoxGeometry(sw - 0.012, sh - 0.013, 0.054, 3, 0.012)
-      surface(tile, [
-        x + (u * (i + 0.02)) / 3,
-        y + (v * (9 - j + 0.02)) / 10,
-        (u * 0.96) / 3,
-        (v * 0.96) / 10,
-      ])
-      put(wall, tile, material.light, a + sw * (i + 0.5), sh * (j + 0.5), -0.016)
-    }
 }
 function pillow(g, x, y, z, w, h, slot, ry, rz, material, fringe = false) {
   const group = new T.Group()

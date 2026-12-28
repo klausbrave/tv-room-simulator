@@ -33,6 +33,9 @@ const cities = [
   ['Vancouver', 49.28, -123.12, 'America/Vancouver'],
 ]
 const $ = (id) => document.getElementById(id)
+// Some browsers fall back to plain text for time and date controls.
+// Only feed complete local times to the solar calculations.
+const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 function colour(a, b, t) {
   return 'rgb(' + a.map((n, i) => Math.round(n + (b[i] - n) * t)).join(',') + ')'
 }
@@ -168,9 +171,16 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
   }
   function changeDay(value, time) {
     const today = localDate(Date.now(), place.zone)
-    date.value = value && value >= '1900-01-01' && value <= '2100-12-31' ? value : today
+    date.value =
+      /^\d{4}-\d\d-\d\d$/.test(value) &&
+      value >= '1900-01-01' &&
+      value <= '2100-12-31' &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().startsWith(value)
+        ? value
+        : today
     d = solarDay(date.value, place)
-    t = atClock(d, time || '16:30')
+    t = atClock(d, validTime(time) ? time : '16:30')
   }
   changeDay()
   let scanKey, peak
@@ -320,10 +330,13 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
     setTime(Date.now())
   }
   $('sunHour').oninput = (e) => {
-    if (e.target.value) {
+    if (validTime(e.target.value)) {
       stop()
       setTime(atClock(d, e.target.value))
     }
+  }
+  $('sunHour').onblur = (e) => {
+    if (!validTime(e.target.value)) e.target.value = clockTime(t, d.zone)
   }
   $('sunPower').onclick = () => {
     stop()

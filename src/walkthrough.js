@@ -4,14 +4,19 @@ const spots = {
   cushions: [1.9, 0.94, 1.88, 1.36, 0.595, 0.267, 45],
   settee: [2.12, 1.035, 2.15, 0.39, 0.707, 2.15, 44],
   doors: [3.17, 1.27, 2.39, 1.25, 1.07, 5.15, 56],
+  glass: [1.08, 1.19, 3.59, 0, 1.14, 4.12, 53],
   shelves: [2.7, 1.06, 3.67, 2.62, 0.935, 5.13, 71],
   rugs: [3.67, 1.65, 3.52, 3.76, 0.07, 1.83, 66],
 }
 export const hasView = (id) => Object.hasOwn(spots, id)
 export function position(cam, view) {
-  const [x, y, z, u, v, w, fov] = spots[view]
+  const [x, y, z, u, v, w] = spots[view]
   cam.position.set(x, y, z)
   cam.lookAt(u, v, w)
+  frameSpot(cam, view)
+}
+export function frameSpot(cam, view) {
+  const fov = spots[view][6]
   cam.fov = Math.min(
     91,
     Math.max(

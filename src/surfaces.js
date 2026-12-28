@@ -132,7 +132,8 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
       /velvet|linen|curtain|cloth|Cashmere|herringbone|damask|quilt|tapestry|yarn|medallion|burgundy field|drapery|purple check/i.test(
         n,
       )
-    const timber = /oak|pine|walnut|mahogany|joinery|bookcase/i.test(n)
+    const painted = /Hall joinery|Recessed mortar/.test(n)
+    const timber = !painted && /oak|pine|walnut|mahogany|joinery|bookcase/i.test(n)
     if (!done.has(m) && /^(Window glass|Low-iron glass)$/.test(n)) glazing(m, panes)
     if (n === 'Warm grey loop pile') {
       project(o, 'uv', 1)
@@ -162,7 +163,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
       const kind =
         m === floor
           ? 'floor'
-          : wall
+          : wall || painted
             ? 'paint'
             : textile
               ? 'fabric'

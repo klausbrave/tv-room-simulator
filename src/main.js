@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { finishesForRoom } from './surfaces.js'
+import { installGlass } from './glass-blocks.js'
 import { bindSun } from './sun-panel.js'
 import { bindPlan } from './plan-panel.js'
 import { bindOptions } from './options-panel.js'
@@ -7,7 +8,7 @@ import { blockedDoors } from './layout-options.js'
 import { bindSound } from './acoustic-panel.js'
 import { normalise as finishes } from './acoustics.js'
 import { sunRoom } from './sun-room.js'
-import { bindMovement } from './navigation.js'
+import { bindMovement, turnHead, walkDelta, walkObstacles, walkStep } from './navigation.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import '@fontsource-variable/manrope/wght.css'
@@ -16,6 +17,7 @@ import {
   Box,
   Scan,
   Sofa,
+  Footprints,
   Undo2,
   Redo2,
   FolderOpen,
@@ -63,6 +65,7 @@ createIcons({
     Box,
     Scan,
     Sofa,
+    Footprints,
     Undo2,
     Redo2,
     FolderOpen,
@@ -170,7 +173,7 @@ function write(k, val) {
     storeOK = false
   }
 }
-import { position, hasView, daylight } from './walkthrough.js'
+import { position, frameSpot, hasView, daylight } from './walkthrough.js'
 import './walkthrough.css'
 export async function start() {
   let browse
@@ -416,54 +419,119 @@ export async function start() {
   const scene = new T.Scene(),
     orbit = new T.OrthographicCamera(-4, 4, 4, -4, 0.02, 60),
     top = new T.OrthographicCamera(-4, 4, 4, -4, 0.02, 60),
-    seat = new T.PerspectiveCamera(55, 1, 0.045, 42)
+    seat = new T.PerspectiveCamera(55, 1, 0.015, 42)
   const controls = new OrbitControls(orbit, canvas)
-  // Seat comparison stays anchored at the selected viewer's eye position.
-  // Keep the camera offset separate from furniture and the sofa used for readings.
-  const walk = new T.Vector3()
+  seat.rotation.order = 'YXZ'
+  const inside = () => mode === 'seat' || mode === 'walk'
+  let walkReturn = '3d',
+    barriers = []
+  const fittedEye = new T.Vector3()
+  function travel(step) {
+    walkStep(seat.position, step, dims, barriers)
+    schedule()
+  }
   const stopMovement = bindMovement(
-    () => (mode === 'seat' ? seat : mode === '3d' && !drag ? orbit : null),
-    controls,
-    (camera, step) => {
-      if (camera === seat) {
-        const atSeat = walk.lengthSq() === 0
-        walk.add(step)
-        if (atSeat || walk.lengthSq() === 0) movementHint()
-      }
-      schedule()
+    (start) => {
+      if (mode === '2d' || (drag && !drag.look && !drag.walk)) return null
+      if (start && mode !== 'walk') setMode('walk')
+      return mode === 'walk' ? seat : null
     },
+    travel,
+    $('walkPad'),
   )
+
+  function walkStart() {
+    if (tour) return position(seat, tour)
+    if (walkReturn === 'seat') return placeAtSeat()
+    // Start facing the set. If the overview has been framed by hand,
+    // keep its heading and focal point as we step through the cutaway.
+    const p = seat.position
+    if (
+      (orbit.position.distanceToSquared(fittedEye) < 1e-6 && Math.abs(orbit.zoom - 1) < 0.01) ||
+      walkReturn === '2d'
+    ) {
+      p.copy(V(metrics.eye, Math.min(H - 0.25, 1.46)))
+      seat.lookAt(V(metrics.target, s.centre))
+    } else {
+      const focus = controls.target
+        .clone()
+        .clamp(new T.Vector3(0.2, 0.2, 0.2), new T.Vector3(W - 0.2, H - 0.2, D - 0.2))
+      const back = orbit.position.clone().sub(controls.target).setY(0).normalize()
+      const space = (d, x, w) =>
+        Math.abs(d) < 1e-5 ? Infinity : ((d > 0 ? w - 0.38 : 0.38) - x) / d
+      const range = Math.min(
+        space(back.x, focus.x, W),
+        space(back.z, focus.z, D),
+        2.7 / Math.sqrt(orbit.zoom),
+      )
+      p.copy(focus).addScaledVector(back, Math.max(0.45, range))
+      p.set(clamp(p.x, 0.2, W - 0.2), Math.min(1.48, H - 0.25), clamp(p.z, 0.2, D - 0.2))
+      seat.lookAt(focus)
+    }
+  }
   function movementHint() {
+    const locked = document.pointerLockElement === canvas
+    $('mouseLook').hidden =
+      mode !== 'walk' ||
+      !canvas.requestPointerLock ||
+      locked ||
+      matchMedia('(pointer: coarse)').matches
     if (tour) {
       $('hint2').textContent = matchMedia('(pointer: coarse)').matches
-        ? 'Drag to look around · Tap the bookcase to browse'
-        : 'Drag to look around  ·  WASD to walk  ·  Q / E for height  ·  Esc to exit'
+        ? 'Drag to look · Hold the arrows to walk'
+        : 'Drag to look  ·  WASD to walk  ·  Q down  ·  E up  ·  Shift faster  ·  Esc to exit'
       return
     }
-    const away = mode === 'seat' && walk.lengthSq() > 0
+    if (mode === 'walk') {
+      $('fit').textContent =
+        walkReturn === 'seat'
+          ? 'Back to seat'
+          : walkReturn === '2d'
+            ? 'Back to plan'
+            : 'Back to room'
+      $('hint2').textContent = matchMedia('(pointer: coarse)').matches
+        ? 'Drag to look · Hold the arrows to walk'
+        : (locked ? 'Esc to release mouse' : 'Drag to look') +
+          '  ·  WASD to walk  ·  Q down  ·  E up  ·  Shift faster'
+      return
+    }
     if (inspection) {
       $('fit').textContent = 'Fit'
       $('hint2').textContent = 'Drag to orbit  ·  Scroll to zoom  ·  Esc to return'
       return
     }
-    $('fit').textContent = away ? 'Back to seat' : 'Fit'
+    $('fit').textContent = 'Fit'
     $('hint2').textContent =
       mode === '2d'
         ? tab === 'study'
           ? 'Select a number · Drag a seat or the TV · Scroll to zoom'
           : 'Drag to move  ·  Right-drag to pan  ·  Scroll to zoom'
-        : (away
-            ? 'Readings from ' + label(s.sofa)
-            : mode === 'seat'
-              ? 'Drag to look'
-              : 'Drag to orbit or move furniture') + '  ·  WASD to move  ·  Q / E for height'
+        : (mode === 'seat' ? 'Drag to look' : 'Drag to orbit or move furniture') +
+          '  ·  WASD to walk'
   }
   function resetWalk() {
     stopMovement()
-    walk.set(0, 0, 0)
     sideAngle = pitch = 0
+    if (mode === 'walk' && metrics) walkStart()
     movementHint()
   }
+  $('mouseLook').onclick = async () => {
+    canvas.focus({ preventScroll: true })
+    try {
+      await canvas.requestPointerLock()
+    } catch {
+      movementHint()
+    }
+  }
+  document.addEventListener('pointerlockchange', () => {
+    stopMovement()
+    movementHint()
+  })
+  document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== canvas || mode !== 'walk') return
+    turnHead(seat, e.movementX, e.movementY, canvas.clientHeight)
+    schedule()
+  })
   controls.rotateSpeed = 0.52
   controls.screenSpacePanning = true
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -567,6 +635,7 @@ export async function start() {
   ceiling.traverse((o) => {
     if (o.material?.isMeshStandardMaterial && !o.material.map) o.material.name = 'Ceiling'
   })
+  const syncGlass = installGlass(objects, model, dims, renderer, scene, outside, carpet)
   const syncSurfaces = finishesForRoom(scene, objects, dims, schedule, outside)
   const drawSun = sunRoom({ scene, sun, fill, objects, dims })
   const originalScale = Object.fromEntries(
@@ -698,7 +767,7 @@ export async function start() {
     sofas = seatIds(s, originalSeats)
     if (!sofas.includes(s.sofa)) s.sofa = sofas[0]
     useSeat(s, s.sofa, s.seat)
-    actors = peopleModels(s, mode === 'seat' && !tour)
+    actors = peopleModels(s, inside() && !tour)
     if (inspection && (inspection !== s.selected || P(s.selected).hide || mode !== '3d')) fit()
   }
   function sync() {
@@ -738,6 +807,7 @@ export async function start() {
     }
     visible = keys.filter((k) => !P(k).hide && P(k).h > 0.04)
     metrics = sight(s, P(s.sofa), t, spec())
+    if (mode === 'walk') barriers = walkObstacles(s, spec(), !tour || showTV)
     sound.sync(s, metrics)
     syncSurfaces(s)
     scene.updateMatrixWorld(true)
@@ -759,6 +829,7 @@ export async function start() {
       .copy(controls.target)
       .add(new T.Vector3(12.8 * Math.sin(yaw), 9.6, 12.8 * Math.cos(yaw)))
     controls.update()
+    fittedEye.copy(orbit.position)
     resize()
   }
   function inspect() {
@@ -812,36 +883,35 @@ export async function start() {
     top.up.set(0, 0, -1)
     top.lookAt(W / 2 + pan[0], 0, D / 2 + pan[1])
     seat.aspect = ratio
-    seat.fov = 2 * Math.atan(Math.tan(37 * rad) / Math.min(2, ratio)) * deg
+    if (tour) frameSpot(seat, tour)
+    else if (mode === 'walk' && walkReturn !== 'seat')
+      seat.fov = clamp(2 * Math.atan(Math.tan(43 * rad) / ratio) * deg, 53, 95)
+    else seat.fov = 2 * Math.atan(Math.tan(37 * rad) / Math.min(2, ratio)) * deg
     seat.updateProjectionMatrix()
     schedule()
   }
   const ray = new T.Raycaster()
+  function placeAtSeat() {
+    seat.position.copy(V(metrics.eye, s.eye))
+    seat.lookAt(
+      straight ? V(add(metrics.eye, vec(P(s.sofa).a)), s.eye) : V(metrics.target, s.centre),
+    )
+    seat.rotation.y += sideAngle
+    seat.rotation.x = clamp(seat.rotation.x + pitch, -1.48, 1.48)
+    seat.rotation.z = 0
+  }
   function render() {
     raf = 0
     cam = mode === '3d' ? orbit : mode === '2d' ? top : seat
-    const t = tv(),
-      m = metrics
-    if (mode === 'seat') {
-      if (tour) position(seat, tour)
-      else {
-        seat.position.copy(V(m.eye, s.eye))
-        seat.lookAt(straight ? V(add(m.eye, vec(P(s.sofa).a)), s.eye) : V(m.target, s.centre))
-      }
-      seat.rotation.reorder('YXZ')
-      seat.rotation.y += sideAngle
-      seat.rotation.x = clamp(seat.rotation.x + pitch, -1.48, 1.48)
-      seat.rotation.z = 0
-      seat.position.add(walk)
-    }
+    const roomView = inside() ? 'seat' : mode
+    if (mode === 'seat') placeAtSeat()
     cam.updateMatrixWorld()
     const dir = cam.getWorldDirection(new T.Vector3())
-    const cut =
-      mode === 'seat'
-        ? {}
-        : mode === '2d'
-          ? { left: true, right: true, front: true, back: true }
-          : { left: dir.x > 0.03, right: dir.x < -0.03, back: dir.z > 0.03, front: dir.z < -0.03 }
+    const cut = inside()
+      ? {}
+      : mode === '2d'
+        ? { left: true, right: true, front: true, back: true }
+        : { left: dir.x > 0.03, right: dir.x < -0.03, back: dir.z > 0.03, front: dir.z < -0.03 }
     for (const [k, o] of Object.entries(objects)) {
       const u = o.userData
       if (u.side && !P(k)) o.visible = !cut[u.side]
@@ -851,12 +921,12 @@ export async function start() {
       if (k.startsWith('curtain-'))
         o.visible = !P(k).hide && (!cut[u.side] || mode === '2d' || s.selected === k)
     }
-    ceiling.visible = mode === 'seat'
-    scene.background = mode === 'seat' ? new T.Color(0xdbe6d7) : null
+    ceiling.visible = inside()
+    scene.background = inside() ? new T.Color(0xdbe6d7) : null
     const sunFrame = tour || inspection ? null : daylightUI.frame
-    outside.visible = mode === 'seat' && sunFrame?.light.mode !== 'night'
+    outside.visible = inside() && sunFrame?.light.mode !== 'night'
     syncSurfaces.glass(s, spec(), mode, sunFrame?.light)
-    const inRoom = mode === 'seat' && privateRoom
+    const inRoom = inside() && privateRoom
     if (inRoom) {
       sun.position.set(7.3, 4.85, 4.5)
       sun.target.position.set(1, 0.45, 2.5)
@@ -864,10 +934,10 @@ export async function start() {
       sun.position.set(7.1, 10, 1.5)
       sun.target.position.set(W / 2, 0, D / 2)
     }
-    sun.intensity = inRoom ? 1.38 : mode === 'seat' ? 1.05 : 1.64
+    sun.intensity = inRoom ? 1.38 : inside() ? 1.05 : 1.64
     fill.intensity = inRoom ? 1.08 : 1.52
     renderer.toneMappingExposure = tour ? 1.07 : 0.97
-    drawSun(s, spec(), cut, mode, sunFrame, inspection)
+    drawSun(s, spec(), cut, roomView, sunFrame, inspection)
     const shadowView = [
       mode,
       inspection,
@@ -878,7 +948,7 @@ export async function start() {
       cut.front,
       cut.left,
     ].join('|')
-    if (lastShadowView !== shadowView || lastShadowFrame !== sunFrame || tour) {
+    if (lastShadowView !== shadowView || lastShadowFrame !== sunFrame) {
       sun.shadow.needsUpdate = true
       lastShadowView = shadowView
       lastShadowFrame = sunFrame
@@ -897,7 +967,7 @@ export async function start() {
         (16 + 75 * t) +
         '%))'
     } else area.style.removeProperty('background')
-    const wavesOn = !inspection && sound.update(mode, performance.now())
+    const wavesOn = !inspection && sound.update(roomView, performance.now())
     if (inspection) {
       // Temporarily isolate the piece. Restore the full scene before the next hit test.
       const hidden = []
@@ -918,10 +988,14 @@ export async function start() {
     } else if (tour) {
       const removed = Object.values(sets).filter((g) => !showTV && g.visible)
       for (const g of removed) g.visible = false
+      syncGlass(cam, null, sun.shadow.needsUpdate)
       if (composite) composite(width, height)
       else renderer.render(scene, cam)
       for (const g of removed) g.visible = true
-    } else renderer.render(scene, cam)
+    } else {
+      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate)
+      renderer.render(scene, cam)
+    }
     if (wavesOn || playing()) schedule()
     overlay()
   }
@@ -931,10 +1005,9 @@ export async function start() {
     ink = '#242e43'
   function overlay() {
     const selected = P(s.selected)
-    grip.hidden =
-      !!inspection || mode === 'seat' || selected.hide || (s.selected === 'tv' && s.wall)
+    grip.hidden = !!inspection || inside() || selected.hide || (s.selected === 'tv' && s.wall)
     turnAngle.hidden = grip.hidden || !(drag?.turn || yawEditing || flashedItem === s.selected)
-    if (inspection || (mode === 'seat' && (!versus || metrics.behind))) {
+    if (inspection || mode === 'walk' || (mode === 'seat' && (!versus || metrics.behind))) {
       $('guides').innerHTML = ''
       return
     }
@@ -1305,7 +1378,7 @@ export async function start() {
     }
     $('issue').textContent = issues.join(' · ')
     $('readings').innerHTML = [
-      ['Eye to TV', meter(m.dist)],
+      [mode === 'walk' ? 'Seat to TV' : 'Eye to TV', meter(m.dist)],
       ['Screen angle', m.behind ? '—' : angle(m.fov)],
       ['Off-axis', angle(m.off), m.off > 35],
       ['Head turn', angle(m.turn), m.turn > 35],
@@ -1533,12 +1606,12 @@ export async function start() {
     $('guidePlan').hidden = mode === '2d'
     $('tools2')
       .querySelectorAll('button:not(#fit)')
-      .forEach((b) => (b.hidden = mode === 'seat'))
+      .forEach((b) => (b.hidden = inside()))
     $('backRoom').hidden = !inspection
     $('topbar').hidden = !!inspection
-    $('lines').hidden = !!inspection || mode === 'seat'
+    $('lines').hidden = !!inspection || inside()
     $('lines').setAttribute('aria-pressed', String(showLines))
-    $('spin').hidden = $('snap').hidden = mode === 'seat' || wall || o.hide
+    $('spin').hidden = $('snap').hidden = inside() || wall || o.hide
     $('snap').setAttribute('aria-pressed', String(snap))
     grip.setAttribute('aria-label', 'Rotate ' + label(s.selected) + ' · ' + angleLabel(o))
     $('look').hidden = $('versus').hidden = mode !== 'seat'
@@ -1663,13 +1736,27 @@ export async function start() {
       $('tuning').textContent = 'Seat fitted to ' + target + '°. Check doorways and walking space.'
     }
   function setMode(name) {
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    if (name === 'walk' && mode !== 'walk' && !tour) walkReturn = mode
+    const fromSofa = name === 'walk' && mode === 'seat' && !tour
+    if (fromSofa) placeAtSeat()
+    if (drag?.look || drag?.walk) {
+      if (canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id)
+      drag = null
+      canvas.style.cursor = 'grab'
+    }
     mode = name
-    straight = false
+    if (name === 'walk') inspection = false
     if (name === '2d' && tab !== 'sound') showLines = true
-    resetWalk()
+    if (fromSofa) {
+      stopMovement()
+      sideAngle = pitch = 0
+    } else resetWalk()
+    straight = false
     controls.enabled = name === '3d'
     resize()
     sync()
+    if (name === 'walk') canvas.focus({ preventScroll: true })
   }
   function visit(spot) {
     if (!tour) {
@@ -1693,7 +1780,7 @@ export async function start() {
     $('tour').hidden = false
     document.body.classList.add('touring')
     versus = false
-    setMode('seat')
+    setMode('walk')
     canvas.focus({ preventScroll: true })
   }
   function exitTour() {
@@ -1706,6 +1793,7 @@ export async function start() {
   $('tourExit').onclick = exitTour
   $('tourTV').onclick = () => {
     showTV = !showTV
+    barriers = walkObstacles(s, spec(), showTV)
     $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
     schedule()
   }
@@ -1839,7 +1927,7 @@ export async function start() {
         resetWalk()
         sync()
       } else if (name === 'room') {
-        if (mode === 'seat') setMode('3d')
+        if (inside()) setMode('3d')
         if (inspection) fit()
       } else setMode(name)
     },
@@ -1884,7 +1972,7 @@ export async function start() {
       act(() => {
         s.audio = b.dataset.audio
         if (s.audio === 'pair') positionPair(s, W, D)
-        if (mode === 'seat') setMode('3d')
+        if (inside()) setMode('3d')
       })
   $('soundPlan').onclick = () => setMode('2d')
   for (const [id, field] of [
@@ -1939,13 +2027,13 @@ export async function start() {
         showLines = true
         if (s.people.length && !s.people.some((v) => v.sofa === s.sofa && v.seat === s.seat))
           useSeat(s, s.people[0].sofa, s.people[0].seat)
-        if (mode === 'seat') setMode('2d')
+        if (inside()) setMode('2d')
         else sync()
       } else if (['feng', 'vastu'].includes(tab)) setMode('2d')
       else if (tab === 'sound') {
         showLines = false
         if (s.audio === 'off') act(() => (s.audio = 'bar'))
-        if (mode === 'seat') setMode('3d')
+        if (inside()) setMode('3d')
         else sync()
       } else sync()
     }
@@ -2100,6 +2188,7 @@ export async function start() {
     schedule()
   }
   $('fit').onclick = $('backRoom').onclick = () => {
+    if (mode === 'walk') return setMode(walkReturn)
     fit()
     sync()
   }
@@ -2116,18 +2205,34 @@ export async function start() {
       if (mode === '2d') {
         e.preventDefault()
         zoom(Math.exp(-e.deltaY * 0.0015))
+      } else if (mode === 'walk' && !e.ctrlKey) {
+        e.preventDefault()
+        const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1)
+        travel(walkDelta(seat, -Math.sign(pixels), 0, 0, Math.min(0.19, Math.abs(pixels) * 0.001)))
       }
     },
     { passive: false },
   )
   window.onkeydown = (e) => {
-    if (tour) {
+    if (
+      document.querySelector('dialog[open]') ||
+      ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)
+    )
+      return
+    if (tour && (e.key === 'Escape' || e.key === 'Home')) {
       if (e.key === 'Escape') exitTour()
-      else if (e.key === 'Home') visit(tour)
+      else {
+        e.preventDefault()
+        visit(tour)
+      }
       return
     }
-    if (document.querySelector('dialog[open]') || ['INPUT', 'SELECT'].includes(e.target.tagName))
+    if (tour && !e.key.startsWith('Arrow')) return
+    if (mode === 'walk' && (e.key === 'Escape' || e.key === 'Home')) {
+      e.preventDefault()
+      setMode(walkReturn)
       return
+    }
     if (drag?.turn) {
       if (e.key === 'Escape') grip.releasePointerCapture(drag.id)
       return
@@ -2157,6 +2262,11 @@ export async function start() {
     }[e.key]
     if (q) {
       e.preventDefault()
+      if (mode === 'walk') {
+        turnHead(seat, q[0] * 1800, q[1] * 1800, height)
+        schedule()
+        return
+      }
       const p = P(s.selected)
       act(() => move(p.x + q[0], p.z + q[1]))
     }
@@ -2217,12 +2327,19 @@ export async function start() {
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (drag || inspection || (e.button !== 0 && e.button !== 2)) return
+      if (
+        drag ||
+        inspection ||
+        document.pointerLockElement === canvas ||
+        (e.button !== 0 && e.button !== 2)
+      )
+        return
       const secondary = e.button === 2 || (e.ctrlKey && e.pointerType === 'mouse')
       if (secondary && mode === '3d') return
       canvas.focus({ preventScroll: true })
       const q = intersect(e)
-      if (mode === 'seat')
+      if (mode === 'walk') drag = { walk: true, lastX: e.clientX, lastY: e.clientY, secondary }
+      else if (mode === 'seat')
         drag = {
           look: startLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, sideAngle, pitch),
           secondary,
@@ -2310,6 +2427,11 @@ export async function start() {
         clamp(drag.pan[1] - dy * step, -D / 2, D / 2),
       ]
       resize()
+    } else if (drag.walk) {
+      turnHead(seat, e.clientX - drag.lastX, e.clientY - drag.lastY, height)
+      drag.lastX = e.clientX
+      drag.lastY = e.clientY
+      schedule()
     } else if (drag.look) {
       const look = dragLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, drag.look)
       sideAngle = look.yaw
@@ -2334,7 +2456,7 @@ export async function start() {
   function release(e) {
     if (!drag || drag.id !== e.pointerId) return
     if (
-      mode === 'seat' &&
+      inside() &&
       e.type === 'pointerup' &&
       browse &&
       !drag.secondary &&
@@ -2490,6 +2612,7 @@ export async function start() {
   sync()
   if (initial === 'chair') inspect()
   if (demo && hasView(initial)) visit(initial)
+  else if (initial === 'walk' || query.get('camera') === 'walk') setMode('walk')
   render()
   $('loading').hidden = true
   canvas.dataset.ready = 'true'
