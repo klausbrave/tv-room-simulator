@@ -183,6 +183,9 @@ https://polyhaven.com/a/white_plaster_02
 https://polyhaven.com/a/poly_wool_herringbone
 https://polyhaven.com/a/wool_boucle
 https://polyhaven.com/a/garden_nook
+Garden Nook also supplies the garden_nook_4k.jpg backdrop. This is a
+4096-pixel web rendition of the CC0 tone-mapped panorama at
+https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/garden_nook.jpg
 
 SunCalc 2.1.4 https://github.com/mourner/suncalc
 Copyright (c) 2026, Volodymyr Agafonkin

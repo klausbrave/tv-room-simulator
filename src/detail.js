@@ -96,14 +96,34 @@ export function detail(m, kind, floorMode) {
 // Combine the front and rear interfaces and analytically reflect the TV
 // rectangle. The remaining reflected room comes from the environment map.
 export function glazing(material, u) {
+  // The source room may reuse a material across multiple walls. The per-wall
+  // uniforms are bound on the derived material by dressGarden at render setup.
+  material.side = 0
   material.transparent = true
   material.depthWrite = false
-  material.roughness = 0.06
+  material.roughness = 0.07
   material.metalness = 0
-  material.envMapIntensity = 1.2
-  material.customProgramCacheKey = () => 'room-glazing-2'
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, u)
+  material.envMapIntensity = 1.14
+  material.customProgramCacheKey = () => 'lounge-apertures-3'
+  material.onBeforeCompile = function (shader) {
+    // A custom shell may contain glass without a matching measured opening.
+    // Assign both sampler units in that case too. Leaving one at the
+    // default unit 0 can alias Three's shadow comparison sampler.
+    Object.assign(
+      shader.uniforms,
+      u,
+      this.windowLayer ?? {
+        windowImage: u.outdoors,
+        viewGarden: u.outdoors,
+        panelVisible: { value: 1 },
+        hasReflection: { value: 0 },
+        skyReady: { value: 0 },
+        track: { value: [0, 0, 1, 0] },
+        planeBounds: { value: [-100, -100, 100, 100] },
+        paneBounds: { value: [-100, -100, 100, 100] },
+        divider: { value: [110, 0] },
+      },
+    )
     shader.vertexShader =
       'varying vec3 panePos;\n' +
       shader.vertexShader.replace(
@@ -113,17 +133,19 @@ export function glazing(material, u) {
       )
     shader.fragmentShader =
       `
-    uniform sampler2D outdoors,roomPicture;
+    uniform sampler2D outdoors,roomPicture,windowImage,viewGarden;
     uniform vec3 tvPos,tvNormal,panoramaOrigin;
-    uniform float tvWidth,roomDay,panoramaMix;
+    uniform float tvWidth,roomDay,panoramaMix,hasReflection,skyReady,panelVisible;
+    uniform vec4 track,planeBounds,paneBounds;
+    uniform vec2 divider;
     varying vec3 panePos;
     ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
     vec3 V=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
-    float grazing=1.-clamp(abs(dot(normal,V)),0.,1.);
-    float F=.04+.96*pow(grazing,5.);
+    float facing=clamp(abs(dot(normal,V)),0.,1.);
+    float F=.041+.959*pow(1.-facing,5.);
     float twoFaces=(2.*F)/(1.+F);
     vec3 viewRay=inverseTransformDirection(-V,viewMatrix);
     vec3 bounce=inverseTransformDirection(reflect(-V,normal),viewMatrix);
@@ -133,15 +155,40 @@ export function glazing(material, u) {
     vec2 uvTV=vec2(dot(q,vec3(tvNormal.z,0.,-tvNormal.x)),-q.y*16./9.)/tvWidth+.5;
     float inside=max(abs(uvTV.x-.5),abs(uvTV.y-.5));
     vec3 image=texture2D(roomPicture,clamp(uvTV,0.,1.)).rgb;
-    vec3 reflected=outgoingLight*.43+vec3(.19,.18,.155)*(.12+.88*roomDay);
-    if(den<-.0001&&t>0.&&inside<.51)reflected=mix(image,vec3(.015),smoothstep(.49,.505,inside));
-    // Keep a backdrop within the cutaway panes, without drawing over the plan.
-    // A near hedge has parallax even through orthographic cutaway windows.
+    vec3 reflected=outgoingLight*.24+vec3(.16,.15,.14)*(.12+.88*roomDay);
+    vec2 P=vec2(dot(panePos.xz-track.xy,track.zw),panePos.y);
+    vec2 end=min(P-paneBounds.xy,paneBounds.zw-P);
+    float seal=min(min(end.x,end.y),abs(P.x-divider.x)-divider.y);
+    float glassLip=1.-smoothstep(.001,.012,seal);
+    vec2 u=(P-planeBounds.xy)/(planeBounds.zw-planeBounds.xy);
+    u.x=1.-u.x;
+    if(hasReflection>.0){
+      // Slight bow near rubber seats, then the secondary image of a ray
+      // travelling across a 6 mm parallel sheet and back through the front.
+      vec2 bow=sin(P.yx*vec2(5.7,3.45)+P*3.5)*(.00056+.0026*glassLip);
+      vec2 along=vec2(-dot(viewRay.xz,track.zw),viewRay.y);
+      vec2 shift=.012*along*inversesqrt(max(.4,2.31-dot(along,along)));
+      vec2 size=planeBounds.zw-planeBounds.xy;
+      vec3 first=texture2D(windowImage,u+bow/size).rgb;
+      vec3 second=texture2D(windowImage,u+(bow+shift)/size).rgb;
+      reflected=mix(reflected,mix(first,second,.43)*vec3(.964,1.,.981),hasReflection);
+    }
+    if(panelVisible>.5&&den<-.0001&&t>0.&&inside<.505)reflected=mix(image,reflected,smoothstep(.49,.505,inside));
     vec3 backdropRay=normalize(panePos-panoramaOrigin+viewRay*1.25);
     vec2 skyUV=vec2(.5+atan(backdropRay.z,backdropRay.x)*.159155,.508+asin(clamp(backdropRay.y,-1.,1.))*.22);
-    vec3 garden=texture2D(outdoors,skyUV).rgb;
+    vec3 garden=texture2D(outdoors,skyUV).rgb*vec3(2.55,2.72,2.92);
+    if(skyReady>.5)garden=texture2D(viewGarden,skyUV).rgb*vec3(1.65,1.75,1.74);
     garden*=.74+.28*smoothstep(.15,1.9,panePos.y);
-    garden=mix(vec3(.012,.022,.051),garden*vec3(2.55,2.72,2.92),roomDay);
+    garden=mix(vec3(.012,.022,.051),garden,roomDay);
+    // Clear face, a cool cut edge and a narrow grazing highlight.
+    float ridge=1.-smoothstep(.0007,.0023,abs(seal-.0045));
+    vec3 tint=vec3(.046,.126,.127)*(.2+roomDay*.8);
+    reflected=mix(reflected,tint,.42*glassLip)+ridge*vec3(.11,.16,.17)*roomDay;
+    twoFaces=clamp(twoFaces*1.16+.125*glassLip+.038*ridge,.0,1.);
+    // Direct-to-display alpha blending happens after conversion to sRGB.
+    // Keep dark windows reflective without over-brightening the HDR pass.
+    float displaySpace=step(.3,linearToOutputTexel(vec4(.18)).r);
+    twoFaces=mix(twoFaces,sqrt(twoFaces),displaySpace*(1.-.85*roomDay));
     float trans=(1.-twoFaces)*panoramaMix;
     diffuseColor.a=twoFaces+trans;
     outgoingLight=(twoFaces*reflected+trans*garden)/max(.001,diffuseColor.a);

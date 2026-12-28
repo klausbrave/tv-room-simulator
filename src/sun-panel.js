@@ -496,6 +496,20 @@ export function bindSun({
     get frame() {
       return frame
     },
+    // Previewing a time in the walkthrough must not change the user's
+    // saved study, dashboard results, or selected seat.
+    preview(minute) {
+      const local =
+        String(Math.floor(minute / 60)).padStart(2, '0') +
+        ':' +
+        String(minute % 60).padStart(2, '0')
+      const light = { ...solarLight(d, atClock(d, local), state().north), ...this.windows }
+      return {
+        light,
+        date: date.value,
+        location: city.value === 'other' ? 'Custom' : options[city.value][0],
+      }
+    },
     refresh(tab) {
       root.hidden = tab !== 'sun'
       if (tab === 'sun' && lastTab !== 'sun') enabled = true

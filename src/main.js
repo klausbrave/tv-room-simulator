@@ -8,7 +8,16 @@ import { blockedDoors } from './layout-options.js'
 import { bindSound } from './acoustic-panel.js'
 import { normalise as finishes } from './acoustics.js'
 import { sunRoom } from './sun-room.js'
-import { cameraBearing, coveringsFor } from './window-light.js'
+import { photographic } from './ambient.js'
+import { roomRadiance } from './radiance.js'
+import { lookingGlass } from './looking-glass.js'
+import { dressSeating } from './upholstery.js'
+import { dressFloor } from './floorcraft.js'
+import { dressGarden } from './garden.js'
+import { roomDetails } from './still-life.js'
+import { dressTablecloth } from './tablecloth.js'
+import { dressConsole } from './console.js'
+import { cameraBearing, coveringsFor, daylightOpenings } from './window-light.js'
 import { bearingText } from './solar.js'
 import { bindMovement, turnHead, walkDelta, walkObstacles, walkStep } from './navigation.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -175,7 +184,7 @@ function write(k, val) {
     storeOK = false
   }
 }
-import { position, frameSpot, hasView, daylight } from './walkthrough.js'
+import { position, frameSpot, hasView, daylight, planPosition, planViews } from './walkthrough.js'
 import './walkthrough.css'
 export async function start() {
   let browse
@@ -186,9 +195,7 @@ export async function start() {
       (import.meta.env.DEV && query.has('local')))
   let tour = '',
     previousMode = '3d',
-    showTV = false,
-    composite,
-    pendingLight
+    showTV = false
   const { W, D, H, openings } = dims,
     mid = [W / 2, D / 2]
   const [wallStart, wallEnd] = solids.front
@@ -445,7 +452,37 @@ export async function start() {
   )
 
   function walkStart() {
-    if (tour) return position(seat, tour)
+    if (tour) {
+      if (!demo) {
+        if (tour === 'television') return placeAtSeat()
+        return planPosition(
+          seat,
+          tour,
+          dims,
+          walkObstacles(s, spec(), showTV),
+          tv(),
+          V(metrics.eye, s.eye),
+        )
+      }
+      position(seat, tour)
+      if (tour === 'television') {
+        if (
+          s.preset === 'original' &&
+          Math.abs(tv().x - 1.55) < 0.05 &&
+          Math.abs(tv().z - 3.91) < 0.05 &&
+          tv().a === 180
+        )
+          return
+        placeAtSeat()
+      }
+      if (showTV && tour === 'interior') {
+        const p = tv(),
+          delta = seat.position.clone().sub(V([p.x, p.z], s.centre))
+        const n = new T.Vector3(Math.sin(p.a * rad), 0, Math.cos(p.a * rad))
+        if (delta.dot(n) < 0.12 && delta.length() < 1.7) position(seat, 'hearth')
+      }
+      return
+    }
     if (walkReturn === 'seat') return placeAtSeat()
     // Start facing the set. If the overview has been framed by hand,
     // keep its heading and focal point as we step through the cutaway.
@@ -475,6 +512,7 @@ export async function start() {
   }
   function movementHint() {
     const locked = document.pointerLockElement === canvas
+    $('enterTour').hidden = mode !== 'walk' || locked || !!tour
     $('mouseLook').hidden =
       mode !== 'walk' ||
       !canvas.requestPointerLock ||
@@ -577,11 +615,14 @@ export async function start() {
   c.width = c.height = 512
   const ctx = c.getContext('2d'),
     pixels = ctx.createImageData(512, 512)
+  let carpetSeed = 142043
+  const fleck = () =>
+    (carpetSeed = (Math.imul(carpetSeed, 1664525) + 1013904223) >>> 0) / 4294967296
   for (let i = 0; i < pixels.data.length; i += 4) {
     const x = (i / 4) % 512,
       z = Math.floor(i / 2048)
     const t =
-      (Math.random() + Math.random() - 1) * 96 +
+      (fleck() + fleck() - 1) * 96 +
       4 * Math.sin(x * 0.23 + Math.sin(z * 0.035)) * Math.sin(z * 0.19) +
       5 * Math.sin(x * 0.085) * Math.sin(z * 0.027)
     pixels.data.set(
@@ -643,6 +684,27 @@ export async function start() {
   const syncGlass = installGlass(objects, model, dims, renderer, scene, outside, carpet)
   const drawSun = sunRoom({ scene, sun, fill, objects, dims })
   const syncSurfaces = finishesForRoom(scene, objects, dims, schedule, outside)
+  dressSeating({ objects })
+  dressTablecloth(objects)
+  const syncFloor = dressFloor({ scene, objects, dims, sets })
+  const syncConsole = dressConsole({ sets })
+  const reflect = lookingGlass({ scene, renderer, objects, sets, schedule, sun })
+  const look = { bounce: true, styled: true, lamps: true, picture: true, quality: 'balanced' }
+  const dress = roomDetails({ objects, dims, ceiling, demo, look })
+  const illuminate = roomRadiance({
+    scene,
+    sun,
+    fill,
+    renderer,
+    objects,
+    dims,
+    schedule,
+    privateRoom,
+    look,
+    ceiling,
+  })
+  const syncGarden = dressGarden({ scene, objects, dims, schedule, outside, renderer })
+  const composite = photographic(renderer, scene, look, illuminate.air)
   const originalScale = Object.fromEntries(
     originalSeats.map((id) => [id, objects[id].scale.clone()]),
   )
@@ -810,6 +872,7 @@ export async function start() {
       o.scale.set(stand ? s.cabinet / 1.6 : sp.w / kit.specs[65].w, stand ? s.base / 0.5 : scale, 1)
       o.rotation.y = t.a * rad
     }
+    syncConsole(s, spec())
     visible = keys.filter((k) => !P(k).hide && P(k).h > 0.04)
     metrics = sight(s, P(s.sofa), t, spec())
     if (mode === 'walk') barriers = walkObstacles(s, spec(), !tour || showTV)
@@ -868,6 +931,14 @@ export async function start() {
     height = area.clientHeight
     if (!height || !width) return
     const ratio = width / height
+    const budget =
+      look.quality === 'native' ? 8294400 : look.quality === 'light' ? 1100000 : 3550000
+    const pixelRatio = Math.min(
+      devicePixelRatio,
+      look.quality === 'native' ? 4 : 2,
+      Math.sqrt(budget / (width * height)),
+    )
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height, false)
     for (const [camera, size] of [
       [orbit, Math.max((Math.hypot(W, D) + 0.94) / ratio, Math.hypot(W, D) * 0.78 + H * 0.98)],
@@ -949,6 +1020,14 @@ export async function start() {
     for (const [k, o] of Object.entries(objects)) {
       const u = o.userData
       if (u.side && !P(k)) o.visible = !cut[u.side]
+      if (
+        demo &&
+        s.wall &&
+        (!tour || showTV) &&
+        ['canvas', 'autumn', 'runner-art', 'landscape'].includes(k) &&
+        artInWay(k)
+      )
+        o.visible = false
       if (k === 'mirror' && demo)
         o.visible =
           !P(k).hide && (!cut.right || mode === '2d' || s.selected === k || P(k).x < W - 0.23)
@@ -957,7 +1036,8 @@ export async function start() {
     }
     ceiling.visible = inside()
     scene.background = inside() ? new T.Color(0xdbe6d7) : null
-    const sunFrame = inspection ? null : daylightUI.frame
+    const sunFrame = inspection ? null : tour ? previewSun : daylightUI.frame
+    if (tour && sunFrame) sunFrame.eye = cam.position.toArray()
     compassOverlay(dir, sunFrame?.light)
     outside.visible = inside() && sunFrame?.light.mode !== 'night'
     syncSurfaces.glass(s, spec(), mode, sunFrame?.light)
@@ -972,7 +1052,9 @@ export async function start() {
     sun.intensity = inRoom ? 1.38 : inside() ? 1.05 : 1.64
     fill.intensity = inRoom ? 1.08 : 1.52
     renderer.toneMappingExposure = tour ? 1.07 : 0.97
-    drawSun(s, spec(), cut, roomView, sunFrame, inspection)
+    const lightingState = tour && previewCovers ? { ...s, coverings: previewCovers } : s
+    drawSun(lightingState, spec(), cut, roomView, sunFrame, inspection)
+    syncFloor(s, cam, mode, !!tour && !showTV)
     const shadowView = [
       mode,
       inspection,
@@ -988,6 +1070,27 @@ export async function start() {
       lastShadowView = shadowView
       lastShadowFrame = sunFrame
     }
+    const bulb = dress(mode, inspection, sunFrame?.light)
+    const lightingDirty = illuminate.update(
+      lightingState,
+      cam,
+      mode,
+      sunFrame?.light,
+      inspection,
+      sun.shadow.needsUpdate,
+      bulb,
+      !tour || showTV,
+    )
+    const removed = tour && !showTV ? Object.values(sets).filter((g) => g.visible) : []
+    for (const g of removed) g.visible = false
+    syncGarden(
+      lightingState,
+      cam,
+      mode,
+      sunFrame?.light,
+      lightingDirty,
+      !tour || (showTV && look.picture),
+    )
     if (sunFrame && mode === '3d') {
       const l = sunFrame.light
       const t = clamp((l.alt + 7) / 17, 0, 1)
@@ -1021,17 +1124,32 @@ export async function start() {
       plinth.visible = false
       for (const g of hidden) g.visible = true
     } else if (tour) {
-      const removed = Object.values(sets).filter((g) => !showTV && g.visible)
-      for (const g of removed) g.visible = false
-      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate)
-      if (composite) composite(width, height)
-      else renderer.render(scene, cam)
+      reflect(
+        cam,
+        sun.shadow.needsUpdate || lightingDirty || playing(),
+        !tour || look.picture,
+        look.quality === 'light',
+      )
+      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate || lightingDirty)
+      composite(width, height, cam)
       for (const g of removed) g.visible = true
     } else {
-      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate)
-      renderer.render(scene, cam)
+      if (mode !== '2d')
+        reflect(
+          cam,
+          sun.shadow.needsUpdate || lightingDirty || playing(),
+          !tour || look.picture,
+          look.quality === 'light',
+        )
+      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate || lightingDirty)
+      if (mode === '2d') renderer.render(scene, cam)
+      else composite(width, height, cam)
     }
     if (wavesOn || playing()) schedule()
+    if (tour && !$('roomPhoto').hidden) {
+      const label = (look.pixels || canvas.width + ' × ' + canvas.height) + ' px rendered'
+      if ($('tourPixels').textContent !== label) $('tourPixels').textContent = label
+    }
     overlay()
   }
 
@@ -1317,6 +1435,23 @@ export async function start() {
   function fitsWall() {
     return tv().w <= wallWidth
   }
+  function artInWay(id) {
+    const bounds = {
+      autumn: ['left', 2.048, 0.33, 1.33, 2.13],
+      canvas: ['back', 1.488, 0.26, 1.93, 2.57],
+      'runner-art': ['front', 4.28, 0.3, 2.105, 2.585],
+      landscape: ['front', 2.722, 0.205, 1.702, 2.034],
+    }
+    const [side, at, half, y0, y1] = bounds[id]
+    const screen = tv()
+    const along = side === 'left' ? screen.z : screen.x
+    return (
+      s.side === side &&
+      Math.abs(along - at) < screen.w * 0.5 + half &&
+      screen.h > y0 &&
+      screen.y < y1
+    )
+  }
   function report() {
     const p = P(s.sofa),
       m = metrics,
@@ -1335,12 +1470,13 @@ export async function start() {
             'Panel exceeds the solid wall section by ' + Math.ceil((u.w - hi + lo) * 1000) + ' mm',
           )
         if (demo) {
-          if (s.side === 'front' && u.h > 1.74) issues.push('Check framed picture above TV')
+          if (['autumn', 'canvas', 'runner-art', 'landscape'].some(artInWay))
+            issues.push(
+              'Move the framed picture before mounting here. It is hidden in this preview.',
+            )
           if (s.side === 'left' && Math.abs(u.z - 3.216) < u.w / 2 + 0.106 && u.h > 1.55)
             issues.push('Check wall light clearance')
           if (s.side === 'right' && u.h > 1.91) issues.push('Check heat pump clearance')
-          if (s.side === 'back' && Math.abs(u.x - 1.49) < u.w / 2 + 0.2 && u.h > 1.995)
-            issues.push('Check wall art')
         }
       }
       for (const b of visible.slice(i + 1)) {
@@ -1793,24 +1929,117 @@ export async function start() {
     sync()
     if (name === 'walk') canvas.focus({ preventScroll: true })
   }
+  let previewSun = null,
+    previewCovers = null
+  const lightToggle = {
+    tourBounce: 'bounce',
+    tourPicture: 'picture',
+    tourBulbs: 'lamps',
+    tourStyle: 'styled',
+  }
+  function refreshLight() {
+    sun.shadow.needsUpdate = true
+    schedule()
+  }
+  function setSceneTime() {
+    const local = $('tourLight').value === 'solar'
+    $('tourClock').hidden = !local
+    previewSun = local ? daylightUI.preview(Number($('tourMinutes').value)) : null
+    const shade = $('tourShades').value
+    previewCovers =
+      shade === 'room'
+        ? null
+        : daylightUI.windows.coverings.map((c) => (c ? { ...c, open: Number(shade) } : null))
+    if (previewSun && previewCovers)
+      Object.assign(previewSun.light, daylightOpenings(dims, previewCovers))
+    if (previewSun) {
+      $('tourPlace').textContent = previewSun.location + ' · ' + previewSun.date
+      $('tourLocal').textContent = previewSun.light.time
+      $('tourMinutes').setAttribute('aria-valuetext', previewSun.light.time)
+    }
+    refreshLight()
+  }
+  function photoMenu(open) {
+    $('roomPhoto').hidden = !open
+    $('tourSettings').setAttribute('aria-expanded', String(open))
+    if (open) schedule()
+    else if (tour) canvas.focus({ preventScroll: true })
+  }
+  $('tourSettings').onclick = () => photoMenu($('roomPhoto').hidden)
+  $('photoDone').onclick = () => photoMenu(false)
+  canvas.addEventListener('pointerdown', () => {
+    if (tour && !$('roomPhoto').hidden) photoMenu(false)
+  })
+  for (const [id, key] of Object.entries(lightToggle)) {
+    $(id).onchange = () => {
+      look[key] = $(id).checked
+      refreshLight()
+    }
+  }
+  $('tourQuality').onchange = () => {
+    look.quality = $('tourQuality').value
+    resize()
+  }
+  $('tourLight').onchange = $('tourShades').onchange = $('tourMinutes').oninput = setSceneTime
+  for (const btn of $('tourClock').querySelectorAll('[data-minute]')) {
+    btn.onclick = () => {
+      $('tourMinutes').value = btn.dataset.minute
+      setSceneTime()
+    }
+  }
+  const requestedClock = query.get('clock')
+  if (query.get('picture') === 'off') look.picture = $('tourPicture').checked = false
+  if (!demo) {
+    $('tourSpot').replaceChildren(
+      ...Object.entries(planViews).map(([value, name]) => new Option(name, value)),
+    )
+    $('tourBooks').hidden = true
+    $('tourStyle').parentElement.hidden = true
+    $('tourShades').parentElement.hidden = !openings.some(
+      (o) => o.type === 'window' || o.type === 'deck',
+    )
+  }
+  if (query.get('quality') === 'native' || query.get('quality') === 'light') {
+    look.quality = $('tourQuality').value = query.get('quality')
+  }
+  let beforeTV = ''
   function visit(spot) {
+    beforeTV = ''
     if (!tour) {
       previousMode = mode
       if (inspection) fit()
-      showTV = s.preset !== 'original'
+      showTV = !demo || s.preset !== 'original'
+      daylightUI.pause()
+      const localTime = daylightUI.frame?.light.time
+      const start = /^([01]\d|2[0-3]):[0-5]\d$/.test(requestedClock) ? requestedClock : localTime
+      $('tourLight').value = start ? 'solar' : 'studio'
+      $('tourShades').value = ['100', '50', '0'].includes(query.get('shades'))
+        ? query.get('shades')
+        : 'room'
+      if (start) {
+        const [h, m] = start.split(':').map(Number)
+        $('tourMinutes').value = 60 * h + m
+      }
+      setSceneTime()
     }
+    if (spot === 'television') showTV = true
+    if (spot === 'lamp' && s.points['pine-table']?.hide) spot = 'hearth'
+    if (spot === 'desk' && s.points.desk?.hide) spot = 'window'
+    if (spot === 'tea' && s.points.cantilever?.hide) spot = 'settee'
+    if (demo)
+      $('tourSpot').querySelector('[value="window"]').textContent =
+        s.north === 90 ? 'North window' : 'Window'
+    if (demo)
+      for (const [v, id] of [
+        ['lamp', 'pine-table'],
+        ['tea', 'cantilever'],
+        ['desk', 'desk'],
+      ]) {
+        $('tourSpot').querySelector('[value="' + v + '"]').disabled = !!s.points[id]?.hide
+      }
     tour = spot
-    if (!pendingLight && renderer.extensions.has('EXT_color_buffer_float')) {
-      pendingLight = import('./ambient.js')
-        .then(({ photographic }) => {
-          composite = photographic(renderer, scene, seat)
-          schedule()
-        })
-        .catch(() => {
-          pendingLight = null
-        })
-    }
     $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
+    $('tourPicture').parentElement.hidden = !showTV
     $('tourSpot').value = spot
     $('tour').hidden = false
     document.body.classList.add('touring')
@@ -1819,6 +2048,7 @@ export async function start() {
     canvas.focus({ preventScroll: true })
   }
   function exitTour() {
+    photoMenu(false)
     tour = ''
     document.body.classList.remove('touring')
     $('tour').hidden = true
@@ -1828,13 +2058,32 @@ export async function start() {
   $('tourExit').onclick = exitTour
   $('tourTV').onclick = () => {
     showTV = !showTV
+    if (showTV) {
+      // The wide lounge photograph is taken from just behind the stand.
+      // Reveal the screen from a seat if it would be hidden from this angle.
+      const p = tv(),
+        fromScreen = seat.position.clone().sub(V([p.x, p.z], s.centre))
+      const facing = new T.Vector3(Math.sin(p.a * rad), 0, Math.cos(p.a * rad))
+      const onScreen = V([p.x, p.z], s.centre).project(seat)
+      if (
+        fromScreen.dot(facing) < 0.08 ||
+        Math.max(Math.abs(onScreen.x), Math.abs(onScreen.y), Math.abs(onScreen.z)) > 1
+      ) {
+        const from = tour
+        visit('television')
+        beforeTV = from
+        return
+      }
+    } else if (beforeTV && beforeTV !== 'television') return visit(beforeTV)
     barriers = walkObstacles(s, spec(), showTV)
     $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
+    $('tourPicture').parentElement.hidden = !showTV
     schedule()
   }
   $('tourSpot').onchange = (e) => visit(e.target.value)
+  $('enterTour').onclick = () => visit('interior')
   $('tourBooks').onclick = () => $('books').click()
-  $('walkIn').hidden = !demo
+  $('walkIn').hidden = false
   $('walkIn').onclick = () => visit('interior')
   function loadGroup(name = 'audience', viewer = 0, camera = '2d') {
     tab = 'study'
@@ -2287,10 +2536,27 @@ export async function start() {
   )
   window.onkeydown = (e) => {
     if (
+      tour &&
+      e.key === 'Escape' &&
+      !$('roomPhoto').hidden &&
+      !document.querySelector('dialog[open]')
+    ) {
+      e.preventDefault()
+      photoMenu(false)
+      return
+    }
+    if (
       document.querySelector('dialog[open]') ||
       ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)
     )
       return
+    if (inside() && e.code === 'KeyG' && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat)) {
+      look.bounce = !look.bounce
+      $('tourBounce').checked = look.bounce
+      sun.shadow.needsUpdate = true
+      schedule()
+      return
+    }
     if (tour && (e.key === 'Escape' || e.key === 'Home')) {
       if (e.key === 'Escape') exitTour()
       else {
@@ -2714,7 +2980,7 @@ export async function start() {
   fit()
   sync()
   if (initial === 'chair') inspect()
-  if (demo && hasView(initial)) visit(initial)
+  if (demo ? hasView(initial) : Object.hasOwn(planViews, initial)) visit(initial)
   else if (query.get('camera') === 'north') faceNorth()
   else if (initial === 'walk' || query.get('camera') === 'walk') setMode('walk')
   render()

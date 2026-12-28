@@ -15,53 +15,229 @@ body.touring #stageGL {
   cursor: grab;
 }
 body.touring #tour {
+  --ink: #fffaf3;
+  position: absolute;
+  z-index: 4;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: 20px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: 15px;
-  z-index: 3;
-  max-width: 98vw;
-  padding: 5px;
-  border-radius: 13px;
-  box-shadow: 0px 3px 18px #15161726;
-  background: #fffdf8e6;
-  backdrop-filter: blur(16px);
+  color: var(--ink);
+  background: #211f1bdb;
+  border: 1px solid #ffffff38;
+  border-radius: 24px;
+  padding: 4px;
+  box-shadow: 0 4px 16px #120e0b26;
+  backdrop-filter: blur(20px);
 }
-body.touring #tour button,
-body.touring #tour select {
+body.touring #space #tour button,
+body.touring #space #tour select {
+  color: inherit;
   background: transparent;
-  border-color: transparent;
-  color: #25211e;
+  font-size: 12px;
+  font-weight: 660;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 20px;
+  min-height: 36px;
+  padding: 6px 11px;
+  box-shadow: none;
+  gap: 7px;
 }
-body.touring #tour select {
-  background: #fff;
-  border-color: #24170614;
+body.touring #space #tour select option {
+  background: #25231f;
+  color: #fffaf3;
 }
-body.touring #tour button:hover {
-  background: #fffd;
+body.touring #tour #tourViews {
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  background: #ffffff10;
+  margin: 0;
+  padding: 0 11px 0 13px;
 }
-body.touring #tour #tourExit {
-  color: #fff;
-  background: #25322e;
-  padding: 5px 18px;
+body.touring #space #tour #tourSpot {
+  width: 134px;
+  padding: 0 6px;
+}
+body.touring #space #tour button:hover,
+body.touring #space #tour button[aria-expanded='true'] {
+  background: #ffffff1c;
+}
+body.touring #space #tour #tourExit {
+  background: #fffaf3;
+  color: #2e2416;
+  margin-left: 4px;
+  padding: 6px 15px;
+}
+body.touring #space #tour #tourExit:hover {
+  background: #e8dcc6;
+}
+body.touring #roomPhoto {
+  position: absolute;
+  padding: 14px 18px;
+  width: 300px;
+  max-width: calc(100vw - 18px);
+  bottom: calc(100% + 10px);
+  left: 0;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  border-radius: 20px;
+  background: #211f1bf5;
+  box-shadow: 0 10px 30px #15131038;
+  border: 1px solid #ffffff24;
+}
+body.touring #tour #roomPhoto label,
+.photoTitle,
+body.touring .hours {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f6f2e8;
+  min-height: 40px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+body.touring .photoTitle {
+  font-size: 15px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #ffffff25;
+  padding-bottom: 7px;
+}
+#roomPhoto kbd {
+  color: #cfbeaa;
+  margin-right: auto;
+  margin-left: 10px;
+  font:
+    11px ui-monospace,
+    monospace;
+  border: 1px solid #ffffff4f;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+#roomPhoto input {
+  width: 100%;
+  accent-color: #ffcf8d;
+}
+#roomPhoto input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+body.touring #space #tour #roomPhoto select {
+  background: #ffffff10;
+  border: 1px solid #ffffff17;
+  max-width: 165px;
+  padding: 5px 7px;
+  min-height: 31px;
+  border-radius: 8px;
+}
+body.touring #space #roomPhoto .hours button {
+  background: #ffffff10;
+  min-height: 28px;
+  font-size: 11px;
+}
+body.touring #tourClock {
+  border-bottom: 1px solid #ffffff20;
+  padding-bottom: 8px;
+  margin-bottom: 5px;
+}
+body.touring #tourLocal {
+  color: #ffcf8d;
+  font-weight: 800;
+}
+body.touring #tourPlace {
+  font-size: 12px;
+}
+body.touring #tourPixels {
+  text-align: right;
+  font-size: 11px;
+  color: #d6cbb9;
+  font-variant-numeric: tabular-nums;
 }
 body.touring #hint2 {
   display: block;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #1f201cc4;
+  left: auto;
+  right: 20px;
+  transform: none;
+  background: #211f1bb0;
   color: white;
-  border-radius: 9px;
-  padding: 9px 15px;
-  bottom: 19px;
+  border-radius: 22px;
+  padding: 10px 15px;
+  bottom: 24px;
   width: max-content;
-  max-width: 97vw;
-  white-space: normal;
-  text-align: center;
+  animation: quietHint 0.8s 7s ease forwards;
+}
+@keyframes quietHint {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (max-width: 1100px) {
+  body.touring #hint2 {
+    bottom: 82px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 92vw;
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (pointer: coarse), (max-width: 620px) {
+  body.touring #space #tour {
+    left: 50%;
+    transform: translateX(-50%);
+    top: max(10px, env(safe-area-inset-top));
+    bottom: auto;
+    max-width: calc(100vw - 12px);
+  }
+  body.touring #space #tour button {
+    padding: 5px 9px;
+  }
+  body.touring #space #tour #tourExit {
+    padding: 5px 11px;
+  }
+  body.touring #space #tour button span {
+    display: none;
+  }
+  body.touring #space #tour #tourSpot {
+    max-width: calc(100vw - 242px);
+    width: 109px;
+    padding: 0;
+  }
+  body.touring #space #tour #tourViews {
+    padding: 0 5px 0 10px;
+    gap: 5px;
+  }
+  body.touring #space #roomPhoto {
+    bottom: auto;
+    top: calc(100% + 7px);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  body.touring #hint2 {
+    bottom: 12px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 385px) {
+  body.touring #space #tour #tourViews svg {
+    display: none;
+  }
+  body.touring #space #tour button,
+  body.touring #space #tour #tourExit {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  body.touring #space #tour #tourSpot {
+    max-width: calc(100vw - 209px);
+  }
 }
 #walkPad {
   display: none;
@@ -106,21 +282,9 @@ body.touring #hint2 {
   width: 100%;
   background: #f3f5fb;
 }
-@media (max-width: 510px) {
-  body.touring #tour {
-    gap: 0;
-  }
-  body.touring #tour button,
-  body.touring #tour #tourExit,
-  body.touring #tour select {
-    font-size: 12px;
-    padding: 4px 7px;
-  }
-  body.touring #tour select {
-    max-width: 113px;
-  }
-  body.touring #hint2 {
-    font-size: 10px;
-    bottom: 11px;
+
+@media (min-width: 781px) and (max-width: 870px), (max-width: 365px) {
+  body[data-view='walk'] #stageOptions #mouseLook {
+    display: none;
   }
 }

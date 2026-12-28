@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { furniture, cushionHeight, seatedEye, seatOffset } from './seats.js'
+import { paddedPanel, pipedSeat, tailorSeat } from './upholstery.js'
 import { local, rad } from './study.mjs'
 
 const plain = (color, roughness = 0.86) => new T.MeshStandardMaterial({ color, roughness })
@@ -88,49 +89,27 @@ function mesh(g, geometry, material, x = 0, y = 0, z = 0) {
   return m
 }
 function soft(g, mat, w, h, d, x, y, z, r = 0.025, bend = null) {
-  const geo = new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2))
-  const { position: p, uv } = geo.attributes
-  for (const section of geo.groups) {
-    const plane = Math.floor(section.materialIndex / 2)
-    for (let i = section.start; i < section.start + section.count; i++) {
-      const a = p.getX(i),
-        b = p.getY(i),
-        c = p.getZ(i)
-      uv.setXY(i, (plane === 0 ? c : a) / 0.68 + x + 0.37, (plane === 1 ? -c : b) / 0.68 + y + 0.23)
-      if (bend) p.setXYZ(i, ...bend(a, b, c))
-    }
-  }
-  if (bend) geo.computeVertexNormals()
+  const geo =
+    mat === timber
+      ? new RoundedBoxGeometry(w, h, d, 3, r)
+      : paddedPanel(w, h, d, r, bend, x * 17 + z * 11 + y * 21)
   return mesh(g, geo, mat, x, y, z)
 }
-function cord(g, mat, path, thickness = 0.004, closed = false) {
-  const curve = new T.CatmullRomCurve3(
-    path.map((v) => vec(...v)),
-    closed,
-  )
-  return mesh(
-    g,
-    new T.TubeGeometry(curve, Math.max(24, path.length * 3), thickness, 7, closed),
-    mat,
-  )
-}
-function welt(g, mat, w, d, y, z) {
-  const path = []
-  for (const [a, b, t] of [
-    [1, 1, 0],
-    [-1, 1, 1],
-    [-1, -1, 2],
-    [1, -1, 3],
-  ])
-    for (let i = 0; i <= 4; i++) {
-      const k = (Math.PI / 2) * (t + i / 4)
-      path.push([
-        a * (w / 2 - 0.044) + 0.044 * Math.cos(k),
-        y,
-        z + b * (d / 2 - 0.044) + 0.044 * Math.sin(k),
-      ])
+function cord(g, mat, path, thickness = 0.004, cap = null) {
+  const points = path.map((v) => vec(...v))
+  if (cap) {
+    // Lay the spiral on the stuffed end of the arm. A flat trim ring could
+    // detach from raised edges or dip underneath the centre of the roll.
+    cap.updateWorldMatrix(true, false)
+    const probe = new T.Raycaster(vec(0, 0, 1), vec(0, 0, -1))
+    for (const p of points) {
+      probe.ray.origin.set(p.x, p.y, 1)
+      const [hit] = probe.intersectObject(cap, false)
+      if (hit) p.z = hit.point.z + 0.001
     }
-  return cord(g, mat, path, 0.004, true)
+  }
+  const curve = new T.CatmullRomCurve3(points)
+  return mesh(g, new T.TubeGeometry(curve, Math.max(24, path.length * 2), thickness, 7), mat)
 }
 function feet(parent, w, d) {
   const profile = [
@@ -171,18 +150,33 @@ function wing(parent, mat, seam, s) {
     piping = []
   const n = 40
   const shape = (x) => Math.sign(x) * Math.pow(Math.abs(x), 0.64)
-  stations.forEach(([y, x, z, rx, rz], j) => {
+  const path = new T.CatmullRomCurve3(
+    stations.map(([y, x, z]) => vec(x, y, z)),
+    false,
+    'catmullrom',
+  )
+  const section = new T.CatmullRomCurve3(
+    stations.map(([, , , rx, rz]) => vec(rx, rz, 0)),
+    false,
+    'catmullrom',
+  )
+  for (let j = 0; j <= 36; j++) {
+    const { x, y, z } = path.getPoint(j / 36)
+    const { x: rx, y: rz } = section.getPoint(j / 36)
     piping.push([s * x, y, z + rz])
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * tau,
         zz = z + rz * shape(Math.sin(t)),
         xx = s * (x + rx * shape(Math.cos(t)))
       points.push(xx, y, zz)
-      uv.push((i / n) * 1.31, (y - 0.38) / 0.68)
+      uv.push((i / n) * 0.88, y - 0.38)
       const k = j * (n + 1) + i
-      if (i && j) indexes.push(k - n - 2, k - 1, k, k - n - 2, k, k - n - 1)
+      if (i && j) {
+        if (s > 0) indexes.push(k - n - 2, k - 1, k, k - n - 2, k, k - n - 1)
+        else indexes.push(k - n - 2, k, k - 1, k - n - 2, k - n - 1, k)
+      }
     }
-  })
+  }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
@@ -198,12 +192,15 @@ function wingback(base, top, leaf) {
   feet(base, 0.62, 0.67)
   soft(base, cloth, 0.745, 0.195, 0.781, 0, 0.213, 0, 0.045)
   soft(base, timber, 0.7, 0.028, 0.732, 0, 0.118, 0, 0.012)
-  soft(base, cloth, 0.585, 0.146, 0.654, 0, 0.377, 0.122, 0.048, (x, y, z) => [
-    x * (1 + z * 0.09),
-    y,
-    z,
-  ])
-  for (const y of [0.331, 0.428]) welt(base, trim, 0.585, 0.644, y, 0.122)
+  pipedSeat(base, cloth, 0.585, 0.146, 0.654, 0, 0.377, 0.122)
+  function drawButton(x, y, z) {
+    if (leaf || z <= 0) return 0
+    const dx = x - 0.143 * Math.round(x / 0.143)
+    const r2 = dx * dx + y * y
+    return (
+      0.035 * Math.exp(-r2 * 510) + 0.004 * Math.cos(Math.atan2(y, dx) * 5) * Math.exp(-r2 * 390)
+    )
+  }
   soft(top, cloth, 0.7, 0.91, 0.14, 0, 0.645, -0.333, 0.063, (x, y, z) => [
     x * (1 + 0.15 * y),
     y - 0.17 * x * x,
@@ -212,61 +209,81 @@ function wingback(base, top, leaf) {
   soft(top, cloth, 0.557, 0.344, 0.173, 0, 0.61, -0.208, 0.062, (x, y, z) => [
     x,
     y,
-    z - 0.16 * y - 0.095 * x * x,
+    z - 0.16 * y - 0.095 * x * x - drawButton(x, y, z),
   ])
   soft(top, cloth, 0.602, 0.337, 0.198, 0, 0.923, -0.262, 0.066, (x, y, z) => [
     x * (1 + y * 0.28),
     y - 0.22 * x * x,
-    z - 0.153 * y + 0.19 * x * x,
+    z - 0.153 * y + 0.19 * x * x - drawButton(x, y - 0.024, z),
   ])
   for (const side of [-1, 1]) {
     wing(top, cloth, trim, side)
-    soft(base, cloth, 0.102, 0.353, 0.77, side * 0.334, 0.305, 0, 0.035, (x, y, z) => [
-      x + side * 0.011 * Math.cos(y * 19),
-      y,
-      z,
-    ])
+    const front = soft(
+      base,
+      cloth,
+      0.102,
+      0.353,
+      0.77,
+      side * 0.334,
+      0.305,
+      0,
+      0.035,
+      (x, y, z) => [x + side * 0.011 * Math.cos(y * 19), y, z],
+    )
     soft(top, cloth, 0.111, 0.182, 0.723, side * 0.334, 0.51, 0.024, 0.044)
-    soft(top, cloth, 0.148, 0.153, 0.662, side * 0.337, 0.592, 0.084, 0.069, (x, y, z) => [
-      x + side * 0.01 * z,
-      y + 0.04 * z * z,
-      z,
-    ])
+    const roll = soft(
+      top,
+      cloth,
+      0.148,
+      0.153,
+      0.662,
+      side * 0.337,
+      0.592,
+      0.084,
+      0.068,
+      (x, y, z) => [x + side * 0.01 * z, y + 0.04 * z * z, z],
+    )
     const curve = []
     for (let j = 0; j <= 30; j++) {
       const t = -1.69 + (j / 30) * 6.4,
-        r = 0.062 - (j / 30) * 0.048
-      curve.push([side * (0.339 + r * Math.cos(t)), 0.594 + r * Math.sin(t), 0.413])
+        r = 0.06 - (j / 30) * 0.045
+      curve.push([side * (0.339 + r * Math.cos(t)), 0.596 + r * Math.sin(t), 0.416])
     }
-    cord(top, trim, curve, 0.005)
+    cord(top, trim, curve, 0.0032, roll)
     cord(
       base,
       trim,
       [
-        [side * 0.295, 0.157, 0.383],
+        [side * 0.295, 0.167, 0.383],
         [side * 0.302, 0.32, 0.391],
-        [side * 0.295, 0.451, 0.391],
-        [side * 0.306, 0.525, 0.397],
+        [side * 0.295, 0.41, 0.391],
+        [side * 0.306, 0.451, 0.387],
       ],
-      0.004,
+      0.003,
+      front,
     )
   }
   if (!leaf)
     for (const y of [0.61, 0.947])
       for (const x of [-0.143, 0, 0.143]) {
-        mesh(top, new T.SphereGeometry(0.014, 12, 8), trim, x, y, y > 0.8 ? -0.157 : -0.119)
+        mesh(
+          top,
+          new T.SphereGeometry(0.015, 18, 12).scale(1, 1, 0.62),
+          trim,
+          x,
+          y,
+          y > 0.8 ? -0.177 : -0.135 - 0.24 * x * x,
+        )
       }
 }
 function sofa(base, top, two = false) {
-  const fabric = weave('#d0b99b'),
-    edge = plain(0x997855)
+  const fabric = weave('#d0b99b')
   feet(base, 1.85, 0.735)
   soft(base, fabric, 2.015, 0.205, 0.875, 0, 0.215, 0, 0.044)
   soft(top, fabric, 1.98, 0.639, 0.163, 0, 0.532, -0.366, 0.052)
   for (const side of [-1, 1]) soft(top, fabric, 0.18, 0.429, 0.883, side * 0.928, 0.425, 0, 0.068)
   for (const x of two ? [-0.41, 0.41] : [-0.547, 0, 0.547]) {
-    soft(base, fabric, two ? 0.815 : 0.552, 0.166, 0.69, x, 0.367, 0.109, 0.052)
-    welt(base, edge, two ? 0.805 : 0.544, 0.678, 0.416, 0.109).position.x = x
+    pipedSeat(base, fabric, two ? 0.815 : 0.55, 0.166, 0.69, x, 0.367, 0.109)
     soft(top, fabric, two ? 0.826 : 0.568, 0.508, 0.219, x, 0.626, -0.247, 0.072).rotation.x = -0.18
   }
 }
@@ -278,6 +295,7 @@ export function seatModel(kind) {
     g.add(base, top)
     if (kind === 'couch' || kind === 'love') sofa(base, top, kind === 'love')
     else wingback(base, top, kind === 'leaf')
+    tailorSeat(g)
     const box = new T.Box3().setFromObject(g, true)
     const { x, y, z } = box.getSize(new T.Vector3())
     for (const part of g.children) part.position.z = -(box.min.z + box.max.z) / 2

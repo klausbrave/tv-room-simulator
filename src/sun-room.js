@@ -14,7 +14,7 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     colorWrite: false,
     depthWrite: false,
   })
-  const makeCovering = windowFabric()
+  const makeCovering = windowFabric(objects)
   const treatments = new T.Group()
   shell.add(treatments)
   const skin = (w, h, x, y, z, yaw, material = blocker) => {
@@ -26,7 +26,7 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     shell.add(plane)
     return plane
   }
-  const roof = skin(W + 0.04, D + 0.04, W / 2, H, D / 2, 0)
+  const roof = skin(W + 0.12, D + 0.12, W / 2, H, D / 2, 0)
   roof.rotation.x = Math.PI / 2
   for (const [side, len, x, z, a] of [
     ['back', W, 0, 0, 0],
@@ -47,7 +47,7 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     const add = (lo, hi, b, t) => {
       if (hi - lo <= 0.001 || t - b <= 0.001) return
       const [xx, zz] = local({ x, z, a }, (hi + lo) / 2, 0)
-      return skin(hi - lo + 0.004, t - b + 0.004, xx, (t + b) / 2, zz, rad * a)
+      return skin(hi - lo + 0.016, t - b + 0.016, xx, (t + b) / 2, zz, rad * a)
     }
     let prev = 0
     for (const o of openings

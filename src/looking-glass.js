@@ -1,0 +1,263 @@
+import * as T from 'three'
+
+// Derive a plane from the broad face rather than assuming an axis-aligned
+// mirror. The frame is a separate mesh and the glass leans back in its feet.
+function silveredFace(mesh, group, forward) {
+  const {
+    index,
+    attributes: { position },
+  } = mesh.geometry
+  const pt = (i) => new T.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i)
+  const face = forward.transformDirection(group.matrixWorld)
+  const basis = face.transformDirection(mesh.matrixWorld.clone().invert())
+  let area = 0,
+    normal,
+    point
+  for (let i = 0; i < (index?.count || position.count); i += 3) {
+    const a = pt(i)
+    const n = pt(i + 1)
+      .sub(a)
+      .cross(pt(i + 2).sub(a))
+    if (n.dot(basis) > area) {
+      area = n.dot(basis)
+      normal = n.normalize()
+      point = a
+    }
+  }
+  if (!normal) return
+  const box = new T.Box3().setFromBufferAttribute(position)
+  const centre = box.getCenter(new T.Vector3())
+  centre.addScaledVector(normal, point.sub(centre).dot(normal))
+  return { normal, centre }
+}
+
+// Both displays sample the room reflected in their own plane. Only use
+// this projection at its original eye point, never inside another mirror.
+// The coating approximates glossy vs diffuse reflection, not measured BRDFs.
+function polished(glass, target, projector, tint, eye, television, picture) {
+  const m = glass.material,
+    prior = m.onBeforeCompile,
+    base = m.customProgramCacheKey()
+  m.customProgramCacheKey = () => base + '-room-reflection'
+  m.onBeforeCompile = function (shader, renderer) {
+    prior.call(this, shader, renderer)
+    Object.assign(shader.uniforms, {
+      returnedImage: { value: target.texture },
+      returnedProjection: { value: projector },
+      returnedGain: tint,
+      returnedEye: { value: eye },
+      picture,
+    })
+    shader.vertexShader =
+      'varying vec4 returnUv;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+      returnUv=modelMatrix*vec4(transformed,1.);`,
+      )
+    shader.fragmentShader =
+      `
+      varying vec4 returnUv;
+      uniform mat4 returnedProjection;
+      uniform sampler2D returnedImage;
+      uniform float returnedGain;
+      uniform vec3 returnedEye;
+      uniform bool picture;
+    ` +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      if (returnedGain>.5 && distance(cameraPosition,returnedEye)<.0001){
+        vec4 v=returnedProjection*returnUv;
+        vec2 q=v.xy/max(v.w,.001)*.5+.5;
+        ${
+          television
+            ? `
+          float angle=clamp(dot(normalize(returnedEye-returnUv.xyz),coating.xyz),0.,1.);
+          float edge=pow(1.-angle,4.);
+          // Rougher anti-glare coatings broaden and spread the window image.
+          float level=.75+4.55*coating.w;
+          vec3 actual=textureLod(returnedImage,q,level).rgb;
+          outgoingLight+=min(actual,vec3(1.38))*(.026+.245*edge)*(1.-.57*coating.w);
+        `
+            : `
+          float angle=abs(dot(normal,normalize(vViewPosition)));
+          vec3 actual=textureLod(returnedImage,q,1.7).rgb;
+          outgoingLight+=min(actual,vec3(1.27))*(.064+.245*pow(1.-angle,4.));
+        `
+        }
+      }
+      #include <opaque_fragment>`,
+      )
+    if (television)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'if(simulate){',
+        'if(!picture) outgoingLight=vec3(.0007);\nif(simulate){',
+      )
+  }
+}
+
+export function lookingGlass(context) {
+  const { objects, sets } = context
+  const picture = { value: true }
+  const list = [
+    [objects.mirror, 'Mirror silver', 288, 1056],
+    [objects.desk, 'Smoked monitor glass', 384, 216],
+    [sets.wall, 'OLED landscape', 768, 432],
+    [sets.pedestal, 'OLED landscape', 768, 432],
+  ]
+  const planes = list
+    .map(([group, name, width, height]) =>
+      projectPlane(context, group, name, width, height, picture),
+    )
+    .filter(Boolean)
+  return (camera, dirty, on = true, lightweight = false) => {
+    dirty ||= picture.value !== on
+    picture.value = on
+    for (const plane of planes) plane(camera, dirty, lightweight)
+  }
+}
+function projectPlane({ scene, renderer, schedule, sun }, group, name, width, height, picture) {
+  if (!group) return
+  const mirror = name === 'Mirror silver',
+    tv = name === 'OLED landscape'
+  group.updateWorldMatrix(true, true)
+  let glass
+  group.traverse((o) => {
+    if (o.material?.name === name) glass = o
+  })
+  if (!glass) return
+  const face = silveredFace(
+    glass,
+    group,
+    mirror || tv ? new T.Vector3(0, 0, 1) : new T.Vector3(-1, 0, 0),
+  )
+  if (!face) return
+  const eye = new T.Vector3()
+  const projector = new T.Matrix4(),
+    frustum = new T.Frustum()
+  const target = new T.WebGLRenderTarget(width, height, {
+    type: renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType,
+    minFilter: T.LinearMipmapLinearFilter,
+    generateMipmaps: true,
+  })
+  const tint = { value: 0 }
+  if (!mirror) polished(glass, target, projector, tint, eye, tv, picture)
+  else
+    glass.material = new T.ShaderMaterial({
+      name: 'Silvered float glass',
+      uniforms: {
+        mirrorMap: { value: target.texture },
+        mirrorProjection: { value: projector },
+        power: tint,
+      },
+      vertexShader: `
+      uniform mat4 mirrorProjection;
+      varying vec4 uvMirror;
+      varying float fresnel;
+      void main(){
+        vec4 view=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*view;
+        uvMirror=mirrorProjection*modelMatrix*vec4(position,1.);
+        fresnel=1.-abs(dot(normalize(normalMatrix*normal),normalize(view.xyz)));
+      }`,
+      fragmentShader: `
+      uniform sampler2D mirrorMap;
+      uniform float power;
+      varying vec4 uvMirror;
+      varying float fresnel;
+      void main(){
+        vec2 st=uvMirror.xy/max(.001,uvMirror.w)*.5+.5;
+        vec2 d=min(st,1.-st);
+        // Slight blue-green double image of the front surface at an angle.
+        vec3 back=texture2D(mirrorMap,st).rgb;
+        vec3 front=texture2D(mirrorMap,st+vec2(.009,.0014)*fresnel).rgb;
+        vec3 c=mix(back*vec3(.858,.907,.883),front,.04+.48*pow(fresnel,5.));
+        float edge=smoothstep(.0,.007,min(d.x,3.65*d.y));
+        gl_FragColor=vec4(mix(vec3(.101,.116,.113),c*edge,power)+.0028,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    })
+  const camera = new T.PerspectiveCamera()
+  const normal = new T.Vector3(),
+    origin = new T.Vector3(),
+    right = new T.Vector3(),
+    up = new T.Vector3()
+  const ray = new T.Vector3(),
+    point = new T.Vector3()
+  const axis = new T.Matrix4(),
+    last = new T.Matrix4()
+  let stale = true
+  return function reflect(cam, dirty, lightweight) {
+    stale ||= dirty
+    if (!mirror && (!cam.isPerspectiveCamera || lightweight)) {
+      tint.value = 0
+      return
+    }
+    if (!group.visible) return
+    group.updateWorldMatrix(true, true)
+    axis.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    if (!frustum.setFromProjectionMatrix(axis).intersectsObject(glass)) return
+    if (sun.castShadow && !sun.shadow.map && renderer.shadowMap.enabled) {
+      stale = true
+      schedule()
+      return
+    }
+    if (!stale && last.equals(axis) && tint.value) return
+    normal.copy(face.normal).applyNormalMatrix(new T.Matrix3().getNormalMatrix(glass.matrixWorld))
+    origin.copy(face.centre).applyMatrix4(glass.matrixWorld)
+    if (cam.isPerspectiveCamera) ray.copy(cam.position).sub(origin)
+    else cam.getWorldDirection(ray).multiplyScalar(-240)
+    const distance = ray.dot(normal)
+    if (distance < 0.006) {
+      tint.value = 0
+      return
+    }
+    last.copy(axis)
+    stale = false
+    tint.value = 1
+    eye.copy(cam.position)
+    camera.position.copy(origin).add(ray.reflect(normal))
+    normal.negate()
+    right.set(0, 1, 0).cross(normal).normalize()
+    up.crossVectors(normal, right)
+    axis.makeBasis(right, up, normal)
+    camera.quaternion.setFromRotationMatrix(axis)
+    camera.updateMatrixWorld()
+    let l = Infinity,
+      r = -Infinity,
+      b = Infinity,
+      t = -Infinity
+    const pos = glass.geometry.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      point
+        .fromBufferAttribute(pos, i)
+        .applyMatrix4(glass.matrixWorld)
+        .applyMatrix4(camera.matrixWorldInverse)
+      l = Math.min(l, point.x)
+      r = Math.max(r, point.x)
+      b = Math.min(b, point.y)
+      t = Math.max(t, point.y)
+    }
+    // An off-centre frustum with the silvered surface as its near plane
+    // uses every texel and clips all geometry behind the mirror.
+    camera.near = distance
+    camera.far = distance + 36
+    camera.projectionMatrix.makePerspective(l, r, t, b, camera.near, camera.far)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    projector.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    const prior = renderer.getRenderTarget()
+    const auto = renderer.shadowMap.autoUpdate
+    glass.visible = false
+    try {
+      renderer.shadowMap.autoUpdate = false
+      renderer.setRenderTarget(target)
+      renderer.render(scene, camera)
+    } finally {
+      renderer.setRenderTarget(prior)
+      renderer.shadowMap.autoUpdate = auto
+      glass.visible = true
+    }
+  }
+}

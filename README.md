@@ -8,6 +8,10 @@
 
 Choose **Plan my room** on the TV tab to enter your measurements, or start with the furnished example. The planner runs in your browser. It has no account system or upload endpoint.
 
+[Walk inside the lounge](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=interior) · [Check a dark TV for reflections](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=television&picture=off) · [Lighting and render checks](docs/RENDERING.md)
+
+In the walkthrough, open **Light & detail**. The opening view uses illustrative late sunlight. Choose **Local sun path** to try your room's date, direction and time. Change **Shades** to see what closing them halfway does. Press **G** to compare reflected light at the same eye position. Use the **Sun** tab to set the location and adjust individual coverings.
+
 ## Compare two arrangements
 
 1. Enter width, depth and ceiling height. Add windows and doors on the live plan. Each row names the corner to measure from. In **Room**, match your furniture or add a piece you are thinking of buying. Put people in their usual seats.
