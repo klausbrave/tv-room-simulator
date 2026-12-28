@@ -13,6 +13,13 @@ import { useSeat } from './seats.js'
 import { clamp, norm } from './study.mjs'
 import { openingName, screenMap } from './comparison.js'
 import { scanDay } from './sun-scan.js'
+import {
+  coveringsFor,
+  coveringTypes,
+  daylightOpenings,
+  openingLength,
+  wallBearing,
+} from './window-light.js'
 import { cols, gridRows } from './sightlines.js'
 import './sun.css'
 
@@ -92,7 +99,19 @@ function sky(d, t, light) {
  </svg>`
 }
 
-export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, act, showSeat }) {
+export function bindSun({
+  state,
+  privateRoom,
+  dims,
+  screen,
+  getViews,
+  schedule,
+  act,
+  showSeat,
+  faceNorth,
+  editCoverings,
+  startAtNoon,
+}) {
   const root = $('solarPanel')
   const options = [...cities]
   const home = document.querySelector('meta[name=daylight-origin]')?.content.split('|')
@@ -105,11 +124,39 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
   const locations = dims.openings.flatMap((o, i) =>
     ['window', 'deck'].includes(o.type) ? [i] : [],
   )
+  const name = (i) => openingName(dims.openings[i], i)
+  const controls = locations
+    .map(
+      (i) => `
+    <div class="shadeControl">
+      <button type="button" data-shade="${i}" aria-label="Close ${name(i)}"><span></span></button>
+      <div>
+        <label for="raise${i}">${name(i)} <b id="side${i}"></b><output id="pct${i}" for="raise${i}"></output></label>
+        <input type="range" min="0" max="100" step="1" id="raise${i}" data-raise="${i}">
+        <div class="shadeDim"><span id="type${i}"></span><span id="length${i}"></span></div>
+      </div>
+    </div>`,
+    )
+    .join('')
+  const styles = locations
+    .map(
+      (i) =>
+        `<label>${name(i)}<select data-cover="${i}">${Object.entries(coveringTypes)
+          .map(([k, label]) => `<option value="${k}">${label}</option>`)
+          .join('')}</select></label>`,
+    )
+    .join('')
   root.innerHTML = `
  <div class="row"><h2>Sun path</h2><button id="sunPower" aria-pressed="true">Light on</button></div>
  <div id="sunArc" tabindex="0" aria-label="Time of day" role="slider" aria-valuemin="0" aria-valuemax="1439"></div>
  <div class="sunTime"><button id="sunPlay">▶ Day</button><input type="time" id="sunHour" aria-label="Local time"><button id="sunNow">Now</button></div>
- <div id="sunReadout"></div><button id="peakSun" type="button"></button>
+ <div class="sunHeading"><div id="sunReadout"></div><button id="faceNorth">Face north</button></div>
+ <div id="sunGlass"><div class="row"><h2>Blinds &amp; curtains</h2><button id="sunOpen">Open all</button><button id="sunAll">Close all</button></div>
+ <small>Drag fabric in the room or use the sliders.</small>
+ <div id="sunWindows">${controls}</div>
+ <div class="shadeStats"><b id="exposedArea"></b><details id="coverStyles"><summary>Change coverings</summary>${styles}</details></div>
+ </div>
+ <button id="peakSun" type="button"></button>
  <div class="sunPlace"><select id="sunCity" aria-label="Location"></select><input type="date" id="sunDate" min="1900-01-01" max="2100-12-31" aria-label="Local date"></div>
  <div id="sunCustom" hidden>
   <label>Latitude<input id="sunLat" type="number" step="any" min="-90" max="90" required></label>
@@ -121,9 +168,7 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
  <g id="northArrow"><path d="M0-15L4 0H-4Z" fill="#b84c35"/><path d="M0 14L4 0H-4Z" fill="#8b98ac"/><text fill="#843625" x="0" y="-17" font-size="10" font-weight="800" text-anchor="middle">N</text></g><circle id="sunDot" r="4" fill="#ed9c19"/></svg>
  <div><label for="sunFacing">Top wall faces <b id="facingLabel"></b></label><input id="sunFacing" type="range" min="0" max="359" step="1"></div>
  </div>
- <small>Drag the sky to change time. Set the direction you face looking out through the top wall of the floor plan.</small>
- <div id="sunGlass"><div class="row"><h2>Blinds</h2><button id="sunAll"></button></div>
- <div id="sunWindows">${locations.map((i) => `<button data-shade="${i}">${openingName(dims.openings[i], i)} <span></span></button>`).join('')}</div></div>
+ <small>Set the direction you face looking out through the top wall of the plan. On the room compass, red points north and the gold dot tracks the sun.</small>
  <div id="sunStatus"><div class="row"><b>Screen check</b><select id="sunViewer" aria-label="View from seat"></select></div>
  <div id="sunPreview"></div><div id="sunResult"></div><button class="wide" id="sunVisit">View from this seat</button></div>
  <small>The 3D screen illustrates reflections from the chosen seat. Brightness is an estimate. Select a tested 65″ TV to preview its side view.</small>
@@ -131,7 +176,8 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
  <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
  <small>Amber shows sun on the screen, blue a possible window reflection, green both and red a blocked view. A white dot marks a possible sun glint. The moon symbol means night.</small>
  <details><summary>How daylight works</summary><p>SunCalc uses the selected date, location and time zone. The arc is a timeline, with sunrise on the left and sunset on the right. Drag beyond them for night. The compass shows the direction of sunlight relative to the floor plan.</p>
- <p>Peak sun compares the area receiving direct sun every ten minutes. A short exposure between samples can be missed. The screen map samples 17 × 9 points. Percentages describe area, not brightness. The model assumes clear skies, a flat horizon, no outdoor obstacles and opaque closed blinds. The lighting is illustrative. Location stays in this browser.</p></details>`
+ <p>Blinds roll down from the top. Curtain sides are named as you look outside. Sliders measure the gap above the sill or between curtains. The total clear area excludes frames. Tap a window picture to open or close it fully.</p>
+ <p>Peak sun checks every ten minutes and can miss short exposures. The screen map samples 17 × 9 points. Percentages describe area, not brightness. The model assumes clear skies, a flat horizon, no outdoor obstacles and opaque fabric at the glass. Diffuse light is an estimate. Location stays in this browser.</p></details>`
   const city = $('sunCity'),
     zone = $('sunZone'),
     date = $('sunDate'),
@@ -151,7 +197,6 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
     d,
     t,
     enabled = false,
-    closed = [],
     timer = 0,
     frame = null,
     lastTab
@@ -183,6 +228,8 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
     t = atClock(d, validTime(time) ? time : '16:30')
   }
   changeDay()
+  if (startAtNoon && Number.isFinite(d.peak)) t = d.peak
+  const current = () => coveringsFor(dims, state().coverings, privateRoom)
   let scanKey, peak
   $('peakSun').onclick = () => {
     if (peak?.t) {
@@ -195,7 +242,9 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
     const s = state(),
       a = getViews(),
       sp = screen(),
-      l = solarLight(d, t, s.north, closed)
+      covers = current(),
+      l = { ...solarLight(d, t, s.north), ...daylightOpenings(dims, covers) }
+    const { closed, panes } = l
     const data = lighting(s, sp, dims, a, l),
       focus = a.focus.number - 1,
       r = data.rows[focus]
@@ -233,26 +282,45 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
       d.lon,
       d.zone,
       s.north,
-      ...closed,
+      ...locations.map((i) => covers[i].kind + covers[i].open),
     ].join('|')
     if (key !== scanKey) {
-      peak = scanDay(d, s, sp, dims, a, closed)
+      peak = scanDay(d, s, sp, dims, a, closed, panes)
       scanKey = key
       $('peakSun').textContent = peak.count
         ? 'Peak sun · ' + peak.time + ' · ' + peak.percent + '% of screen →'
         : !locations.length
           ? 'Add a window in Room'
           : closed.length === locations.length
-            ? 'Blinds block the sun'
-            : 'No direct sun found on this date'
+            ? 'All glass covered'
+            : 'No direct sun on the TV for this date'
       $('peakSun').disabled = !peak.count
     }
     $('sunGlass').hidden = !locations.length
-    $('sunAll').textContent = closed.length === locations.length ? 'Open all' : 'Shut all'
+    $('exposedArea').textContent = Math.round(l.openArea * 100) + '% of glass clear'
     for (const b of root.querySelectorAll('[data-shade]')) {
-      const shut = closed.includes(+b.dataset.shade)
-      b.setAttribute('aria-pressed', shut)
-      b.lastElementChild.textContent = shut ? 'Shut' : 'Open'
+      const i = +b.dataset.shade,
+        o = dims.openings[i],
+        c = covers[i]
+      const roller = c.kind === 'roller'
+      const label = roller ? 'Blind' : c.kind === 'pair' ? 'Curtains' : 'Curtain'
+      const value = c.open + '% open'
+      const length = openingLength(o, c) + (roller ? ' cm above sill' : ' cm wide')
+      b.dataset.kind = c.kind
+      b.style.setProperty('--clear', c.open + '%')
+      b.setAttribute('aria-pressed', !c.open)
+      b.title = (c.open ? 'Close ' : 'Open ') + name(i) + ' ' + label.toLowerCase()
+      b.setAttribute('aria-label', b.title)
+      $('side' + i).textContent = bearingText(wallBearing(o.side, s.north)).split(' ')[0]
+      $('pct' + i).textContent = c.open === 0 ? 'Closed' : value
+      $('type' + i).textContent = label
+      $('length' + i).textContent = length
+      const slider = $('raise' + i)
+      slider.value = c.open
+      slider.style.setProperty('--pct', slider.value + '%')
+      slider.setAttribute('aria-label', name(i) + ' ' + label.toLowerCase() + ' opening')
+      slider.setAttribute('aria-valuetext', value + ', ' + length)
+      root.querySelector('[data-cover="' + i + '"]').value = c.kind
     }
     const v = $('sunViewer')
     if (v.options.length !== a.rows.length)
@@ -378,17 +446,27 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
     $('north').dispatchEvent(new Event('input'))
   }
   $('sunFacing').onchange = () => $('north').dispatchEvent(new Event('change'))
-  $('sunAll').onclick = () => {
+  $('faceNorth').onclick = faceNorth
+  const setCover = (i, patch, commit = true) => {
     enabled = true
-    closed = closed.length === locations.length ? [] : [...locations]
+    const next = current()
+    for (const index of i === -1 ? locations : [i]) Object.assign(next[index], patch)
+    editCoverings(next)
     paint()
+    if (commit) editCoverings()
   }
+  $('sunOpen').onclick = () => setCover(-1, { open: 100 })
+  $('sunAll').onclick = () => setCover(-1, { open: 0 })
+  for (const el of root.querySelectorAll('[data-raise]')) {
+    el.oninput = () => setCover(+el.dataset.raise, { open: +el.value }, false)
+    el.onchange = () => editCoverings()
+  }
+  for (const el of root.querySelectorAll('[data-cover]'))
+    el.onchange = () => setCover(+el.dataset.cover, { kind: el.value })
   for (const b of root.querySelectorAll('[data-shade]'))
     b.onclick = () => {
       const i = +b.dataset.shade
-      closed = closed.includes(i) ? closed.filter((x) => x !== i) : [...closed, i]
-      enabled = true
-      paint()
+      setCover(i, { open: current()[i].open ? 0 : 100 })
     }
   $('sunViewer').onchange = (e) => {
     const r = getViews().rows[+e.target.value]
@@ -400,11 +478,18 @@ export function bindSun({ state, privateRoom, dims, screen, getViews, schedule, 
   $('sunVisit').onclick = () => showSeat()
   return {
     pause: stop,
+    adjustCover(i, open) {
+      if (open !== frame?.light.coverings[i].open) setCover(i, { open }, false)
+    },
+    finishCover: () => editCoverings(),
+    get windows() {
+      return daylightOpenings(dims, current())
+    },
     get setting() {
       return {
         d,
         t,
-        closed: [...closed],
+        ...this.windows,
         location: city.value === 'other' ? 'Custom' : options[city.value][0],
       }
     },

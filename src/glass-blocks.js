@@ -343,7 +343,7 @@ export function installGlass(
     dirty ||= changed || u.garden.value !== map
     u.garden.value = map
     u.daylight.value = light ? T.MathUtils.smoothstep(light.alt, -8, 11) : 1
-    u.reflectedDay.value = u.daylight.value * (1 - 0.18 * (light?.closed?.length || 0))
+    u.reflectedDay.value = u.daylight.value * (0.28 + 0.72 * (light?.openArea ?? 1))
     if (!dirty || !group.visible) return
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     if (!frustum.setFromProjectionMatrix(projection).intersectsObject(blocks)) return

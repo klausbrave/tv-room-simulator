@@ -9,6 +9,7 @@ varying vec2 panelPixel;
 uniform vec3 viewerEye,displayNormal,solarRay;
 uniform vec2 boundsXZ;
 uniform vec4 paneBounds[24];
+uniform vec2 mullion[24];
 uniform float paneSide[24];
 uniform int numGlass;
 uniform float sideLoss,skyExposure,haze;
@@ -27,6 +28,7 @@ float throughPane(vec3 p,vec3 ray,float blur){
     if(side!=paneSide[i])continue;
     vec4 rect=paneBounds[i];
     float edge=min(min(u-rect.x,rect.y-u),min(q.y-rect.z,rect.w-q.y));
+    edge=min(edge,abs(u-mullion[i].x)-mullion[i].y);
     visible=max(visible,smoothstep(-blur,blur,edge));
   }
   return t<0.?0.:visible;
@@ -80,6 +82,7 @@ export function bindDisplays(scene, { W, D, openings }) {
       }),
     },
     paneSide: { value: new Float32Array(24) },
+    mullion: { value: Array.from({ length: 24 }, () => new T.Vector2()) },
     sideLoss: { value: 0 },
     skyExposure: { value: 0 },
     haze: { value: 0 },
@@ -119,11 +122,15 @@ export function bindDisplays(scene, { W, D, openings }) {
     U.skyExposure.value =
       light.mode === 'night' ? 0 : Math.min(1, Math.max(0, (light.alt + 6) / 12))
     U.haze.value = p.series === 'S95H' ? 1 : p.panelFinish?.includes('satin') ? 0.38 : 0
-    glass.forEach(
-      (o, i) =>
-        (U.paneSide.value[i] = light.closed.includes(o.i)
+    glass.forEach((o, i) => {
+      const pane = light.panes?.[o.i] ?? o
+      const bounds = pane.clear ?? pane
+      U.paneBounds.value[i].set(bounds.near, bounds.far, bounds.bottom ?? 0, bounds.top)
+      U.mullion.value[i].set(bounds.bar ?? -1, bounds.half ?? 0)
+      U.paneSide.value[i] =
+        pane.blocked || light.closed.includes(o.i)
           ? 0
-          : 1 + ['back', 'right', 'front', 'left'].indexOf(o.side)),
-    )
+          : 1 + ['back', 'right', 'front', 'left'].indexOf(o.side)
+    })
   }
 }

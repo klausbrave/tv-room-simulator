@@ -12,11 +12,19 @@ Choose **Plan my room** on the TV tab to enter your measurements, or start with 
 
 1. Enter width, depth and ceiling height. Add windows and doors on the live plan. Each row names the corner to measure from. In **Room**, match your furniture or add a piece you are thinking of buying. Put people in their usual seats.
 2. [Compare walls](https://klaus.co.nz/apps/tv-room-simulator/?view=options) on a stand or wall mount. Keep seats fixed or let the selected sofa move. The search tries five positions on the longest unbroken run of each wall and up to four alternative centred sofa distances. It checks furniture footprints and a 60 cm strip at doors. It ranks clear views first, then viewing targets, obstruction, reflections and focus seat angles. The shortlist can miss other valid placements. Add a power point to see a straight-line floor distance. Save the shopping note before you visit a shop.
-3. In [Sun](https://klaus.co.nz/apps/tv-room-simulator/?layout=clear&view=sun), set the city, date and bearing out through the top wall. Scrub the sky or play the day. Compare the view from each seat, then close individual blinds. The sun position comes from [SunCalc](https://github.com/mourner/suncalc). The peak check samples every ten minutes. A nearby roof, tree or cloud could change the result.
+3. In [Sun](https://klaus.co.nz/apps/tv-room-simulator/?layout=clear&view=sun), set the city, date and direction you face looking out through the top wall of your plan. Scrub the sky or play the day. Try lowering a blind just enough to keep sunlight off the TV, then check the reflection from a different seat.
 4. [Compare TVs](https://klaus.co.nz/apps/tv-room-simulator/?view=picker) and pin A before moving anything for B. Six [NZ listings](src/models.js) include dated prices, model dimensions, stand and lab references. Enter your quotes. Compare width first, then test different panel technologies at the same size.
 5. In **Sound**, compare floor finishes, rug coverage, upholstery and curtains. The [Sabine estimate](https://www.montana.edu/rmaher/eele217_sp13/reverberation_time.pdf#page=3) uses approximate mid-frequency coefficients and a seat footprint proxy. Small or connected rooms and bass behaviour need real measurements.
 
 See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/REVIEW.md).
+
+### Test the light in a room
+
+[Stand facing north at solar noon](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=sun&camera=north&time=noon). In this example the heat pump and corner doors are on the north wall, on the right of the plan. The compass shows the direction you face, or the direction at the top of the floor plan. Red points north. The gold dot marks the sun while it is above the horizon. **Face north** returns you to a north-facing view.
+
+With **Sun** open and the light on, drag a blind vertically or slide a curtain sideways in the room. The sliders also work in plan view and show how much fabric is out of the way, in percent and centimetres. **Change coverings** lets you try a roller, curtains gathered on either side or a pair that opens in the centre. Save a layout to keep these settings.
+
+The shadow masks, screen checks and TV comparison use the uncovered part of each pane, excluding the frame and central divider. Fabric is treated as opaque. The glass-clear percentage weights windows by area and gives a rough estimate of diffuse light. [SunCalc](https://github.com/mourner/suncalc) supplies the sun position. The daily peak check samples every ten minutes. A nearby roof, tree or cloud could change the result.
 
 ## Try eight viewpoints
 

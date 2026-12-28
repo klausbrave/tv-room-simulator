@@ -1,7 +1,9 @@
 import { byModel, models, asOf, bench } from './models.js'
 import { evaluate } from './daylight.js'
 import { cols, gridRows, grades } from './sightlines.js'
-import { local, span } from './study.mjs'
+import { local, norm, span } from './study.mjs'
+import { bearingText } from './solar.js'
+import { coveringsFor, daylightOpenings, glazed as glass } from './window-light.js'
 import './comparison.css'
 
 const money = (n) => 'NZ$' + n.toLocaleString('en-NZ')
@@ -11,7 +13,6 @@ const cm = (n) => Math.round(n * 100) + ' cm'
 const link = (url, title) => `<a href="${url}" rel="noreferrer" target="_blank">${title} ↗</a>`
 const name = (tv) => `${tv.brand || 'Samsung'} ${tv.series} ${tv.diagonal}″`
 const lightName = { night: 'Night', day: 'Daylight', sun: 'Direct sun' }
-const glass = (o) => o.type === 'window' || o.type === 'deck'
 export const openingName = (o, i) =>
   ({ side: 'Side window', back: 'Back window', deck: 'Front deck', return: 'Side deck' })[o.key] ||
   { back: 'Top', front: 'Bottom', left: 'Left', right: 'Right' }[o.side] + ' window ' + (i + 1)
@@ -26,7 +27,7 @@ function lightingLabel(light, panes) {
     moment +
     lightName[light.mode] +
     ' · ' +
-    (!n ? 'blinds open' : n === panes ? 'blinds shut' : n + ' shut')
+    (n === panes ? 'all covered' : Math.round(light.openArea * 100) + '% glass clear')
   )
 }
 export function screenMap(row, sun) {
@@ -59,12 +60,16 @@ export function plan(result, dims, index) {
       if (!glass(o)) return ''
       const onWall = (t) =>
         ({ back: [t, 0], left: [0, D - t], front: [W - t, D], right: [W, t] })[o.side]
-      return line(
-        onWall(o.near),
-        onWall(o.far),
-        light.closed.includes(i) || light.mode === 'night' ? '#747e91' : '#27a2c2',
-        0.12,
-      )
+      const pane = light.panes?.[i] ?? o
+      let path = line(onWall(o.near), onWall(o.far), '#747e91', 0.12)
+      if (!pane.blocked && !light.closed.includes(i) && light.mode !== 'night')
+        path += line(
+          onWall(pane.near),
+          onWall(pane.far),
+          '#27a2c2',
+          (0.12 * (pane.top - (o.bottom ?? 0))) / (o.top - (o.bottom ?? 0)),
+        )
+      return path
     })
     .join('')
   const seats = Object.values(s.points).filter((p) => !p.hide && (p.kind || p.seating))
@@ -132,7 +137,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   document.body.append(dialog)
   const $ = (id) => dialog.querySelector('#' + id)
   const panes = dims.openings.filter(glass).length
-  const light = { mode: 'day', closed: [], az: 148, alt: 5 }
+  const light = { mode: 'day', ...daylightOpenings(dims, coveringsFor(dims)), az: 148, alt: 5 }
   let pinned = null,
     current,
     seat = 0,
@@ -157,10 +162,10 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  <div id="tvSun" hidden>
  <label>Sun from <output id="tvFrom"></output><input type="range" min="0" max="359" id="tvAz" value="148"></label>
  <label>Above horizon <output id="tvHigh"></output><input type="range" min="1" max="89" id="tvAlt" value="5"></label>
- <p>0° is the top wall. 90° is the right wall. Use the Sun tab to set a time and location. Moving the sliders here overrides that time.</p>
+ <p>0° is north and 90° is east. Use Sun to set the room orientation, time and location. Moving these sliders overrides the time for this comparison.</p>
  </div>
- <div id="tvBlinds"><button id="tvAll"></button><button id="tvShades" aria-expanded="false">Individual blinds</button><button id="tvSame" hidden>Match TV to A</button></div>
- <div id="tvOpenings" hidden>${dims.openings.map((o, i) => (glass(o) ? `<label><input type="checkbox" data-opening="${i}">${openingName(o, i)} shut</label>` : '')).join('')}</div>
+ <div id="tvBlinds"><button id="tvAll"></button><button id="tvShades" aria-expanded="false">Blinds &amp; curtains</button><button id="tvSame" hidden>Match TV to A</button></div>
+ <div id="tvOpenings" hidden>${dims.openings.map((o, i) => (glass(o) ? `<label>${openingName(o, i)} <output></output><input type="range" min="0" max="100" data-opening="${i}" aria-label="${openingName(o, i)} opening"></label>` : '')).join('')}</div>
  <div id="tvPlans" class="tvPair"></div>
  <div class="tvControls"><b>View from</b><select id="tvSeat" aria-label="Compare seat"></select></div>
  <div class="tvPair" id="tvMaps"></div>
@@ -179,7 +184,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  <p id="applyHint">Use a TV to apply its dimensions to the current room. The pin, daylight settings and price edits last until you reload.</p>
  <details id="tvMethod"><summary>How to read the results</summary>
  <p>Seat targets use a 30–40° horizontal field, up to 35° sideways or turned, up to 15° up or down and no detected blockage. These are planning preferences. The same limits apply to every display. Screen size controls text size at a fixed distance and subtitle setting.</p>
- <p>We trace 17 × 9 points from each eye to a vertical flat screen, then out to the first wall. Windows and glazed deck openings count as glass. Direct sun uses a separate parallel ray test. Blinds are opaque when shut. Night removes exterior light. The 3D render remains illustrative.</p>
+ <p>We trace 17 × 9 points from each eye to a vertical flat screen, then out to the first wall. Direct sun uses a separate parallel ray test. Both checks count only exposed glass. Frames, blinds and curtains block light. Night removes exterior light. The 3D render remains illustrative.</p>
  <p>Frames, furnishings on the reflected path, weather, interior lamps, outdoor obstructions, coating scatter and actual room brightness are outside the estimate. Check the real room at your usual viewing time.</p>
  <p>Model dimensions come from NZ manufacturer sheets. The picture uses the nominal 16∶9 diagonal for the six listed TVs. Cases and stands are approximate in 3D. The G6 uses the lower stand setting and the QN80H the standard leg spread. Verify included hardware before buying.</p>
  <p>${link(bench, 'Tom’s Guide lab comparison')} · ${link('https://www.rtings.com/tv/reviews/by-size/size-to-distance-relationship', 'Viewing distance')} · ${link('https://www.rtings.com/tv/tests/picture-quality/viewing-angle/', 'Side angles')}</p></details></div>`
@@ -244,7 +249,9 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('tvPictures').hidden = isRoom
     $('tvPlan').hidden = !isRoom
     $('tvSun').hidden = !sun
-    $('tvFrom').textContent = deg(light.az)
+    const bearing = norm(light.az - state().north)
+    $('tvFrom').textContent = bearingText(bearing)
+    $('tvAz').value = Math.round(bearing) % 360
     $('tvHigh').textContent = deg(light.alt)
     $('tvSame').hidden = !pinned || selection.A.model === selection.B.model
     $('tvAll').hidden = $('tvShades').hidden = night || !panes
@@ -252,9 +259,12 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('tvOpenings').hidden = night || $('tvShades').getAttribute('aria-expanded') !== 'true'
     for (const el of dialog.querySelectorAll('[data-light]'))
       el.setAttribute('aria-pressed', el.dataset.light === light.mode)
-    for (const el of dialog.querySelectorAll('[data-opening]'))
-      el.checked = light.closed.includes(+el.dataset.opening)
-    $('tvAll').textContent = light.closed.length === panes ? 'Open all blinds' : 'Shut all blinds'
+    for (const el of dialog.querySelectorAll('[data-opening]')) {
+      el.value = light.coverings[+el.dataset.opening].open
+      el.previousElementSibling.textContent = el.value + '% open'
+      el.style.setProperty('--pct', el.value + '%')
+    }
+    $('tvAll').textContent = light.closed.length === panes ? 'Open all' : 'Close all'
     $('tvFreeze').textContent = pinned ? 'Unpin A' : 'Pin A'
     $('pinHint').textContent = pinned
       ? 'A holds its room and light. Adjust B below or close, move seats or TV and reopen.'
@@ -419,7 +429,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   }
   $('tvAz').oninput = (e) => {
     delete light.time
-    light.az = +e.target.value
+    light.az = norm(+e.target.value + state().north)
     render()
   }
   $('tvAlt').oninput = (e) => {
@@ -428,8 +438,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     render()
   }
   $('tvAll').onclick = () => {
-    light.closed =
-      light.closed.length === panes ? [] : dims.openings.flatMap((o, i) => (glass(o) ? [i] : []))
+    for (const c of light.coverings) if (c) c.open = light.closed.length === panes ? 100 : 0
+    Object.assign(light, daylightOpenings(dims, light.coverings))
     render()
   }
   $('tvShades').onclick = () => {
@@ -439,11 +449,10 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     )
     render()
   }
-  $('tvOpenings').onchange = () => {
-    light.closed = Array.from(
-      dialog.querySelectorAll('[data-opening]:checked'),
-      (el) => +el.dataset.opening,
-    )
+  $('tvOpenings').oninput = (e) => {
+    if (!e.target.matches('[data-opening]')) return
+    light.coverings[+e.target.dataset.opening].open = +e.target.value
+    Object.assign(light, daylightOpenings(dims, light.coverings))
     render()
   }
   $('tvSeat').onchange = (e) => {
@@ -462,7 +471,6 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     const source = getSolar()
     if (source) {
       Object.assign(light, structuredClone(source))
-      $('tvAz').value = Math.round(light.az)
       $('tvAlt').value = Math.round(light.alt)
     }
     const room = state(),

@@ -19,7 +19,14 @@ export function openingAt({ W, D, openings }, x, y, z, dx, dy, dz) {
       u >= o.near &&
       u <= o.far &&
       h >= (o.bottom ?? 0) &&
-      h <= o.top,
+      h <= o.top &&
+      (!o.clear ||
+        (!o.blocked &&
+          u >= o.clear.near &&
+          u <= o.clear.far &&
+          h >= o.clear.bottom &&
+          h <= o.clear.top &&
+          Math.abs(u - o.clear.bar) > o.clear.half)),
   )
 }
 
@@ -28,8 +35,9 @@ export function lighting(
   panel,
   dims,
   analysis,
-  { mode = 'day', closed = [], az = 135, alt = 10 } = {},
+  { mode = 'day', closed = [], panes, az = 135, alt = 10 } = {},
 ) {
+  if (panes) dims = { ...dims, openings: panes }
   const [u, n] = axis(s.points.tv)
   const [tx, tz] = analysis.focus.m.target
   const w = panel.active,

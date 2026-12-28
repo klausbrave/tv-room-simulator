@@ -8,6 +8,8 @@ import { blockedDoors } from './layout-options.js'
 import { bindSound } from './acoustic-panel.js'
 import { normalise as finishes } from './acoustics.js'
 import { sunRoom } from './sun-room.js'
+import { cameraBearing, coveringsFor } from './window-light.js'
+import { bearingText } from './solar.js'
 import { bindMovement, turnHead, walkDelta, walkObstacles, walkStep } from './navigation.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -316,6 +318,7 @@ export async function start() {
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
     a.finishes = finishes(v.finishes ?? {}, W * D)
+    if (Array.isArray(v.coverings)) a.coverings = coveringsFor(dims, v.coverings)
     a.reflect = v.reflect !== false
     a.waves = v.waves !== false
     if (Number.isFinite(v.forward)) a.forward = clamp(v.forward, 0, 2)
@@ -423,7 +426,8 @@ export async function start() {
   const controls = new OrbitControls(orbit, canvas)
   seat.rotation.order = 'YXZ'
   const inside = () => mode === 'seat' || mode === 'walk'
-  let walkReturn = '3d',
+  let northReference = false,
+    walkReturn = '3d',
     barriers = []
   const fittedEye = new T.Vector3()
   function travel(step) {
@@ -510,6 +514,7 @@ export async function start() {
           '  ·  WASD to walk'
   }
   function resetWalk() {
+    northReference = false
     stopMovement()
     sideAngle = pitch = 0
     if (mode === 'walk' && metrics) walkStart()
@@ -636,8 +641,8 @@ export async function start() {
     if (o.material?.isMeshStandardMaterial && !o.material.map) o.material.name = 'Ceiling'
   })
   const syncGlass = installGlass(objects, model, dims, renderer, scene, outside, carpet)
-  const syncSurfaces = finishesForRoom(scene, objects, dims, schedule, outside)
   const drawSun = sunRoom({ scene, sun, fill, objects, dims })
+  const syncSurfaces = finishesForRoom(scene, objects, dims, schedule, outside)
   const originalScale = Object.fromEntries(
     originalSeats.map((id) => [id, objects[id].scale.clone()]),
   )
@@ -884,6 +889,8 @@ export async function start() {
     top.lookAt(W / 2 + pan[0], 0, D / 2 + pan[1])
     seat.aspect = ratio
     if (tour) frameSpot(seat, tour)
+    else if (mode === 'walk' && northReference)
+      seat.fov = clamp(2 * Math.atan(1.07 / ratio) * deg, 63, 95)
     else if (mode === 'walk' && walkReturn !== 'seat')
       seat.fov = clamp(2 * Math.atan(Math.tan(43 * rad) / ratio) * deg, 53, 95)
     else seat.fov = 2 * Math.atan(Math.tan(37 * rad) / Math.min(2, ratio)) * deg
@@ -899,6 +906,33 @@ export async function start() {
     seat.rotation.y += sideAngle
     seat.rotation.x = clamp(seat.rotation.x + pitch, -1.48, 1.48)
     seat.rotation.z = 0
+  }
+  let lastHeading
+  function compassOverlay(dir, light) {
+    const heading = cameraBearing(dir, s.north, mode === '2d')
+    const key = [heading.toFixed(2), light?.mode, light?.bearing, mode, inspection].join('/')
+    if (key === lastHeading) return
+    lastHeading = key
+    $('roomCompass').hidden = !!inspection
+    $('dialNeedle').setAttribute('transform', 'rotate(' + -heading + ')')
+    Array.from($('dialLetters').children).forEach((el, i) => {
+      const angle = (i * 90 - heading) * rad
+      el.setAttribute(
+        'transform',
+        'translate(' + 22 * Math.sin(angle) + ',' + (3.4 - 22 * Math.cos(angle)) + ')',
+      )
+    })
+    $('dialSun').setAttribute('opacity', light?.mode === 'sun' ? 1 : 0)
+    $('dialSun').setAttribute(
+      'transform',
+      'rotate(' + ((light?.bearing ?? 0) - heading) + ') translate(0,-29)',
+    )
+    const text = bearingText(heading)
+    $('dialBearing').textContent = text
+    $('roomCompass').setAttribute(
+      'aria-label',
+      (mode === '2d' ? 'Plan top faces ' : 'Looking ') + text,
+    )
   }
   function render() {
     raf = 0
@@ -923,7 +957,8 @@ export async function start() {
     }
     ceiling.visible = inside()
     scene.background = inside() ? new T.Color(0xdbe6d7) : null
-    const sunFrame = tour || inspection ? null : daylightUI.frame
+    const sunFrame = inspection ? null : daylightUI.frame
+    compassOverlay(dir, sunFrame?.light)
     outside.visible = inside() && sunFrame?.light.mode !== 'night'
     syncSurfaces.glass(s, spec(), mode, sunFrame?.light)
     const inRoom = inside() && privateRoom
@@ -988,7 +1023,7 @@ export async function start() {
     } else if (tour) {
       const removed = Object.values(sets).filter((g) => !showTV && g.visible)
       for (const g of removed) g.visible = false
-      syncGlass(cam, null, sun.shadow.needsUpdate)
+      syncGlass(cam, sunFrame?.light, sun.shadow.needsUpdate)
       if (composite) composite(width, height)
       else renderer.render(scene, cam)
       for (const g of removed) g.visible = true
@@ -1806,9 +1841,10 @@ export async function start() {
     showLines = true
     $('scroll').scrollTop = 0
     act(() => {
-      const north = s.north
+      const { north, coverings } = s
       s = preset(name)
       s.north = north
+      s.coverings = coverings
       const person = s.people[viewer - 1]
       if (person) {
         useSeat(s, person.sofa, person.seat)
@@ -1857,12 +1893,35 @@ export async function start() {
   })
   const refreshSound = bindSound({ dims, state: () => s, act })
   const openPlan = bindPlan({ dims, room, state: () => s })
+  // The north reference is a standing view from the hall side toward
+  // the pump and corner glazing. In a custom plan turn in place instead.
+  function faceNorth() {
+    if (mode !== 'walk') setMode('walk')
+    northReference = demo && s.north === 90 && s.preset === 'original'
+    if (northReference) {
+      seat.position.set(2.42, 1.56, 3.78)
+      resize()
+    }
+    seat.rotation.set(-0.17, -s.north * rad, 0, 'YXZ')
+    schedule()
+  }
   const daylightUI = bindSun({
     state: () => s,
     privateRoom: privateRoom || !!document.querySelector('meta[name=daylight-origin]'),
     dims,
     screen: spec,
     getViews: () => viewData,
+    startAtNoon: query.get('time') === 'noon',
+    faceNorth,
+    editCoverings(next) {
+      if (next) {
+        editStart ??= clone(s)
+        s.coverings = next
+      } else {
+        if (editStart) record(editStart)
+        editStart = null
+      }
+    },
     schedule,
     act,
     showSeat: () => {
@@ -1873,7 +1932,10 @@ export async function start() {
   const openComparison = bindComparison({
     getSolar: () => {
       daylightUI.pause()
-      return daylightUI.frame?.light
+      // A saved room can open directly in Compare, before Sun has drawn a frame.
+      return (
+        daylightUI.frame?.light ?? (s.coverings || privateRoom ? daylightUI.windows : undefined)
+      )
     },
     state: () => s,
     dims,
@@ -2067,7 +2129,17 @@ export async function start() {
     act(() => {
       let before = s
       s = preset(e.target.value)
-      for (const k of ['north', 'freeEye', 'aisle', 'size', 'base', 'height', 'model', 'finishes'])
+      for (const k of [
+        'north',
+        'coverings',
+        'freeEye',
+        'aisle',
+        'size',
+        'base',
+        'height',
+        'model',
+        'finishes',
+      ])
         s[k] = before[k]
     })
     if (tab === 'sound') tab = 'setup'
@@ -2338,7 +2410,32 @@ export async function start() {
       if (secondary && mode === '3d') return
       canvas.focus({ preventScroll: true })
       const q = intersect(e)
-      if (mode === 'walk') drag = { walk: true, lastX: e.clientX, lastY: e.clientY, secondary }
+      const shade =
+        !secondary &&
+        !tour &&
+        tab === 'sun' &&
+        mode !== '2d' &&
+        daylightUI.frame &&
+        drawSun.grab(ray, daylightUI.frame.light)
+      if (
+        shade &&
+        !tourTVBlocking(shade.distance) &&
+        !ray
+          .intersectObjects(
+            [...actors, ...other.filter((k) => objects[k].visible).map((k) => objects[k])],
+            true,
+          )
+          .some(
+            (hit) =>
+              hit.distance < shade.distance &&
+              hit.object.visible &&
+              !hit.object.material.transparent,
+          )
+      ) {
+        stopMovement()
+        drag = { shade }
+      } else if (mode === 'walk')
+        drag = { walk: true, lastX: e.clientX, lastY: e.clientY, secondary }
       else if (mode === 'seat')
         drag = {
           look: startLook(pointerNDC(e, canvas.getBoundingClientRect()), seat, sideAngle, pitch),
@@ -2410,7 +2507,7 @@ export async function start() {
       drag.y = e.clientY
       controls.enabled = false
       canvas.setPointerCapture(e.pointerId)
-      canvas.style.cursor = 'grabbing'
+      canvas.style.cursor = drag.shade?.cursor ?? 'grabbing'
       e.stopImmediatePropagation()
     },
     true,
@@ -2419,7 +2516,11 @@ export async function start() {
     if (!drag || drag.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
-    if (drag.pan) {
+    if (drag.shade) {
+      ray.setFromCamera(pointerNDC(e, canvas.getBoundingClientRect()), cam)
+      const open = drag.shade.at(ray.ray)
+      if (open != null) daylightUI.adjustCover(drag.shade.id, open)
+    } else if (drag.pan) {
       const box = canvas.getBoundingClientRect()
       const step = (top.top - top.bottom) / box.height
       pan = [
@@ -2455,7 +2556,9 @@ export async function start() {
   }
   function release(e) {
     if (!drag || drag.id !== e.pointerId) return
+    if (drag.shade) daylightUI.finishCover()
     if (
+      !drag.shade &&
       inside() &&
       e.type === 'pointerup' &&
       browse &&
@@ -2612,6 +2715,7 @@ export async function start() {
   sync()
   if (initial === 'chair') inspect()
   if (demo && hasView(initial)) visit(initial)
+  else if (query.get('camera') === 'north') faceNorth()
   else if (initial === 'walk' || query.get('camera') === 'walk') setMode('walk')
   render()
   $('loading').hidden = true

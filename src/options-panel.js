@@ -41,7 +41,7 @@ export function bindOptions({
   document.body.append(dialog)
   dialog.innerHTML = `<div class="row"><h2 id="optionsTitle">Where should the TV go?</h2><button id="optionsClose">Done</button></div>
  <p id="choicesAbout"></p>
- <div class="choiceTools"><button id="changeDims">Dimensions</button><button id="changeSeats">Furniture</button><button id="changeSun">Sun &amp; blinds</button><button id="changeScreen">Compare TVs</button></div>
+ <div class="choiceTools"><button id="changeDims">Dimensions</button><button id="changeSeats">Furniture</button><button id="changeSun">Sun &amp; shades</button><button id="changeScreen">Compare TVs</button></div>
  <div class="choiceOptions"><label>Try a TV<select id="tryMount"><option value="stand">On a stand</option><option value="wall">Wall mounted</option></select></label>
  <label>Seating<select id="tryMove"></select></label></div>
  <details id="socketBox"><summary>Power point <span id="socketStatus">· optional</span></summary>
@@ -151,8 +151,8 @@ export function bindOptions({
         ' · top wall faces ' +
         bearingText(-s.north) +
         ' · ' +
-        location.closed.length +
-        ' blinds shut',
+        Math.round(100 * location.openArea) +
+        '% of glass exposed',
       o.hits.exposed +
         ' possible window reflections by seat · ' +
         (peak.count
@@ -240,8 +240,8 @@ export function bindOptions({
       ' · top faces ' +
       bearingText(-s.north) +
       ' · ' +
-      setting.closed.length +
-      ' blinds shut'
+      Math.round(100 * setting.openArea) +
+      '% of glass exposed'
     const { baseline, winners, excluded } = optionsForRoom(
       s,
       screen(),

@@ -72,6 +72,20 @@
         aria-label="W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Drag to look in Walk. Escape returns to the previous view. Drag furniture in 3D or plan."
       ></canvas>
       <svg id="guides" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="roomCompass" role="img" aria-label="Room orientation">
+        <svg viewBox="-32 -32 64 64" aria-hidden="true">
+          <circle r="27.5" fill="none" stroke="#9aabbd" stroke-width="3" stroke-dasharray="1 9.8" />
+          <g id="dialNeedle">
+            <path fill="#c84d31" d="M0-17 5 2 0 0-5 2Z" />
+            <path fill="#76869a" d="M0 16 5 0 0-2-5 0Z" />
+          </g>
+          <g id="dialLetters" text-anchor="middle" font-size="10" font-weight="800">
+            <text fill="#ad381e">N</text><text>E</text><text>S</text><text>W</text>
+          </g>
+          <circle id="dialSun" r="3" stroke="#fff" stroke-width="1.2" fill="#f3a11c"/>
+        </svg>
+        <span id="dialBearing"></span>
+      </div>
       <div id="walkPad" role="group" aria-label="Walk controls">
         <button data-move="KeyW" aria-label="Forward">↑</button>
         <button data-move="KeyA" aria-label="Step left">←</button>

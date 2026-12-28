@@ -35,7 +35,12 @@ const inside = (p, { W, D }) =>
   Math.min(p.z, D - p.z) >= span(p, [0, 1]) - 1e-6
 export function inspectOption(state, panel, dims, setting) {
   const analysis = analyse(state, panel)
-  const light = { mode: 'day', closed: setting.closed }
+  const light = {
+    mode: 'day',
+    closed: setting.closed,
+    panes: setting.panes,
+    coverings: setting.coverings,
+  }
   const hits = lighting(state, panel, dims, analysis, light)
   const clear = analysis.rows.filter((r) => !r.m.behind && !r.block.covered).length
   const maxBlock = Math.max(
@@ -77,7 +82,7 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
   const focus = s.points[s.sofa]
   const fixed = Object.entries(s.points).filter(([id, p]) => id !== 'tv' && !p.hide && p.h > 0.045)
   const peak = (o) =>
-    (o.peak = scanDay(setting.d, o.state, panel, dims, o.analysis, setting.closed))
+    (o.peak = scanDay(setting.d, o.state, panel, dims, o.analysis, setting.closed, setting.panes))
   peak(baseline)
   for (const [side, label] of Object.entries(walls)) {
     const [lo, hi, a] = solids[side]

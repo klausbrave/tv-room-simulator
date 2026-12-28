@@ -106,8 +106,7 @@
 }
 .sunTime,
 .sunPlace,
-.sunCompass,
-#sunWindows {
+.sunCompass {
   display: grid;
   gap: 6px;
   grid-template-columns: 1fr 1.45fr 0.8fr;
@@ -145,24 +144,199 @@
   border-top: 1px solid var(--rule);
   padding-top: 11px;
 }
-#sunWindows {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 8px;
+#roomCompass {
+  pointer-events: none;
+  position: absolute;
+  right: 20px;
+  top: 73px;
+  width: 66px;
+  color: #263b53;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 1px 4px #20354f21);
 }
-#sunWindows button {
-  padding: 6px 4px;
+#roomCompass svg {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
+  background: #ffffffed;
+  fill: currentColor;
+}
+#dialBearing {
+  display: inline-block;
+  background: #fffffff0;
+  padding: 2px 6px;
+  margin-top: 2px;
+  border-radius: 10px;
+}
+@media (max-width: 820px), (max-height: 650px) {
+  #roomCompass {
+    width: 48px;
+    right: 9px;
+    top: 61px;
+    font-size: 9px;
+  }
+  #dialBearing {
+    padding: 2px 3px;
+  }
+  body.touring #roomCompass {
+    top: 72px;
+  }
+}
+.sunHeading,
+.shadeStats,
+#sunWindows label,
+.shadeDim,
+#coverStyles label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.sunHeading #sunReadout {
+  text-align: left;
+  margin: 9px 0;
   font-size: 12px;
 }
-#sunWindows span {
-  color: #158067;
+#solarPanel #faceNorth,
+#solarPanel #sunGlass button {
+  padding: 5px 8px;
+  font-size: 12px;
+  min-height: 31px;
+}
+#faceNorth {
+  white-space: nowrap;
+}
+#solarPanel #sunGlass {
+  margin-top: 5px;
+  padding-top: 10px;
+}
+#sunGlass .row {
+  gap: 4px;
+}
+#solarPanel #sunGlass h2 {
+  margin-right: auto;
+  font-size: 15px;
+}
+.shadeControl {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 13px;
+  margin: 13px 0;
+}
+#sunWindows label {
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+#sunWindows label b {
+  margin-right: auto;
+  background: #edf1f7;
+  color: #435575;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+#sunWindows output {
+  color: var(--accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#sunWindows input {
+  width: 100%;
+  display: block;
+  margin: 1px 0;
+  cursor: pointer;
+  height: 20px;
+}
+.shadeDim {
+  color: #56677f;
   font-size: 11px;
-  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
 }
-#sunWindows button[aria-pressed='true'] {
-  background: #edf0f6;
+#solarPanel #sunGlass [data-shade] {
+  position: relative;
+  display: block;
+  padding: 0;
+  height: 46px;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent 48%, #f8fcff 48% 52%, transparent 52%),
+    linear-gradient(155deg, transparent 64%, #74918a 65%),
+    linear-gradient(25deg, #a3b899 32%, transparent 33%), linear-gradient(#9dc5e3, #e0f5ff 65%);
+  border: 2px solid #faf9f5;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #aab4bd,
+    0 2px 3px #1a212514;
 }
-#sunWindows [aria-pressed='true'] span {
-  color: #52627b;
+#solarPanel #sunGlass [data-shade]:hover {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+[data-shade] span::before,
+[data-shade] span::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% - var(--clear));
+  background: repeating-linear-gradient(90deg, #b4a693, #e7dac4 3px, #c7b89d 5px);
+  box-shadow: 1px 0 3px #20232535;
+}
+[data-shade] span::after {
+  display: none;
+}
+[data-shade][data-kind='roller'] span::before {
+  width: 100%;
+  bottom: var(--clear);
+  background: linear-gradient(#cbbb9f, #eee4d3);
+  box-shadow:
+    0 2px 0 #857964,
+    0 3px 3px #172a461c;
+}
+[data-shade][data-kind='right'] span::before,
+[data-shade][data-kind='pair'] span::after {
+  left: auto;
+  right: 0;
+}
+[data-shade][data-kind='pair'] span::before,
+[data-shade][data-kind='pair'] span::after {
+  display: block;
+  width: calc((100% - var(--clear)) / 2);
+}
+.shadeStats {
+  align-items: baseline;
+  font-size: 12px;
+  color: #415575;
+  flex-wrap: wrap;
+}
+#solarPanel #coverStyles {
+  margin: 0;
+}
+#solarPanel #coverStyles[open] {
+  width: 100%;
+}
+#coverStyles summary {
+  color: var(--accent);
+}
+#coverStyles label {
+  margin: 6px 0;
+}
+#coverStyles select {
+  max-width: 61%;
+}
+@media (max-width: 385px) {
+  #solarPanel #sunGlass button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  #solarPanel #sunGlass h2 {
+    font-size: 13px;
+  }
 }
 #sunCustom label {
   display: flex;

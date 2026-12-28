@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { clamp, rad, local } from './study.mjs'
 import { bindDisplays } from './display.js'
+import { windowFabric } from './window-fabric.js'
+import { daylightOpenings, glassBounds, glazed } from './window-light.js'
 
 // Keep a light-tight shell even when the wall in front of the camera is cut away.
 export function sunRoom({ scene, sun, fill, objects, dims }) {
@@ -12,7 +14,9 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     colorWrite: false,
     depthWrite: false,
   })
-  const blind = new T.MeshStandardMaterial({ side: T.DoubleSide, color: '#d9c7af', roughness: 1 })
+  const makeCovering = windowFabric()
+  const treatments = new T.Group()
+  shell.add(treatments)
   const skin = (w, h, x, y, z, yaw, material = blocker) => {
     const plane = new T.Mesh(new T.PlaneGeometry(w, h), material)
     plane.rotation.y = yaw
@@ -30,22 +34,39 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     ['front', W, W, D, 180],
     ['left', D, 0, D, 90],
   ]) {
-    const add = (lo, hi, b, t, material) => {
+    const wall = new T.Group()
+    wall.rotation.y = rad * a
+    wall.position.set(x, 0, z)
+    treatments.add(wall)
+    const mask = () => {
+      const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), blocker)
+      mesh.castShadow = true
+      wall.add(mesh)
+      return mesh
+    }
+    const add = (lo, hi, b, t) => {
       if (hi - lo <= 0.001 || t - b <= 0.001) return
-      const [xx, zz] = local({ x, z, a }, (hi + lo) / 2, material ? 0.057 : 0)
-      return skin(hi - lo + 0.004, t - b + 0.004, xx, (t + b) / 2, zz, rad * a, material)
+      const [xx, zz] = local({ x, z, a }, (hi + lo) / 2, 0)
+      return skin(hi - lo + 0.004, t - b + 0.004, xx, (t + b) / 2, zz, rad * a)
     }
     let prev = 0
     for (const o of openings
-      .filter((q) => q.side === side && ['window', 'deck'].includes(q.type))
+      .filter((q) => q.side === side && glazed(q))
       .sort((a, b) => a.near - b.near)) {
-      add(prev, o.near, 0, H)
-      add(o.near, o.far, 0, o.bottom || 0)
-      add(o.near, o.far, o.top, H)
-      const mesh = add(o.near, o.far, o.bottom || 0, o.top, blind)
-      const shadow = add(o.near, o.far, o.bottom || 0, o.top)
-      if (mesh && shadow) shades.push({ side, mesh, shadow, id: openings.indexOf(o) })
-      prev = o.far
+      const glass = glassBounds(o)
+      add(prev, glass.near, 0, H)
+      add(glass.near, glass.far, 0, glass.bottom)
+      add(glass.near, glass.far, glass.top, H)
+      add(glass.bar - glass.half, glass.bar + glass.half, glass.bottom, glass.top)
+      const mount = new T.Group()
+      mount.userData.windowIndex = openings.indexOf(o)
+      wall.add(mount)
+      shades.push({
+        side,
+        id: mount.userData.windowIndex,
+        update: makeCovering(mount, o, len, H, mask),
+      })
+      prev = glass.far
     }
     add(prev, len, 0, H)
   }
@@ -63,12 +84,54 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     far: 3 * dist + 16,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  return function draw(s, sp, cut, mode, frame, inspect = false) {
+  // Project the grab ray back to the fabric's plane on every move. The
+  // point under the pointer stays put even in a very oblique perspective.
+  draw.grab = (caster, light) => {
+    const meshes = []
+    treatments.traverseVisible((o) => {
+      if (o.isMesh && o.material !== blocker) meshes.push(o)
+    })
+    const hit = caster.intersectObjects(meshes, false)[0]
+    if (!hit) return
+    const mount = hit.object.parent.parent
+    const id = mount.userData.windowIndex
+    const { kind, open } = light.coverings[id]
+    const o = openings[id]
+    const normal = mount.getWorldDirection(new T.Vector3())
+    const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, hit.point)
+    const roller = kind === 'roller'
+    const axis = roller ? new T.Vector3(0, 1, 0) : new T.Vector3(normal.z, 0, -normal.x)
+    const point = new T.Vector3()
+    const left =
+      kind === 'left' ||
+      (kind === 'pair' && mount.worldToLocal(hit.point.clone()).x < (o.near + o.far) / 2)
+    const length = roller ? o.top - (o.bottom ?? 0) : (o.far - o.near) / (kind === 'pair' ? 2 : 1)
+    return {
+      id,
+      distance: hit.distance,
+      cursor: roller ? 'ns-resize' : 'ew-resize',
+      at(ray) {
+        if (!ray.intersectPlane(plane, point)) return
+        const delta = point.sub(hit.point).dot(axis) * (left ? -1 : 1)
+        return clamp(Math.round(open + (100 * delta) / length), 0, 100)
+      },
+    }
+  }
+  return draw
+  function draw(s, sp, cut, mode, frame, inspect = false) {
     const active = !!frame
     shell.visible = active || (!inspect && mode !== '2d')
     applyDisplay(s, sp, frame)
+    // Leave the original photo furniture in place until Sun is used.
+    treatments.visible = !!(active || s.coverings)
+    if (treatments.visible && shell.visible) {
+      const light = frame?.light ?? daylightOpenings(dims, s.coverings)
+      for (const id of ['blind-back', 'blind-right', 'curtain-front', 'curtain-right'])
+        if (objects[id]) objects[id].visible = false
+      for (const { id, side, update } of shades)
+        update(light.coverings[id], light.panes[id], cut[side])
+    }
     if (!active) {
-      for (const { mesh, shadow } of shades) mesh.visible = shadow.visible = false
       sun.color.set(0xfff2db)
       fill.color.set(0xfffcf5)
       scene.environmentIntensity = 0.31
@@ -97,8 +160,7 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
       .multiplyScalar(dist + 3)
       .add(sun.target.position)
     sun.color.set('#ff9d50').lerp(sky.set('#fff2d9'), warm)
-    const glass = openings.filter((o) => o.type === 'window' || o.type === 'deck').length
-    const open = glass ? 1 - light.closed.length / glass : 0
+    const open = light.openArea
     sun.intensity = light.mode === 'sun' && open ? Math.min(1, light.alt / 5) * 3.8 : 0
     const daylight = day * (0.09 + 0.91 * open)
     fill.color.set('#ffd5ac').lerp(sky.set('#fff9ed'), daylight)
@@ -106,11 +168,5 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
     scene.environmentIntensity = 0.095 + 0.18 * daylight
     if (mode === 'seat')
       scene.background.set('#243051').lerp(sky.set('#ffe0b3'), day).lerp(sky.set('#d1e5ef'), warm)
-    for (const id of ['blind-back', 'blind-right']) if (objects[id]) objects[id].visible = false
-    for (const { id, mesh, side, shadow } of shades) {
-      const shut = light.closed.includes(id)
-      mesh.visible = shut && !cut[side]
-      shadow.visible = shut && !mesh.visible
-    }
   }
 }

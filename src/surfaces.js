@@ -255,8 +255,10 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     outside.children[0].material.color
       .setRGB(2.7, 2.9, 3.1)
       .multiplyScalar(0.05 + 0.95 * panes.roomDay.value)
-    for (const lamp of outside.children.slice(1))
-      lamp.visible = !!panes.roomDay.value && !light?.closed?.length
+    for (const lamp of outside.children.slice(1)) {
+      lamp.userData.fullPower ??= lamp.intensity
+      lamp.intensity = lamp.userData.fullPower * panes.roomDay.value * (light?.openArea ?? 1)
+    }
   }
   return sync
 }

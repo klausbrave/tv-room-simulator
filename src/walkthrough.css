@@ -8,7 +8,7 @@ body.touring #space {
   height: 100dvh;
   width: 100vw;
 }
-body.touring #space > :not(#stageGL, #tour, #hint2, #walkPad) {
+body.touring #space > :not(#stageGL, #tour, #hint2, #walkPad, #roomCompass) {
   display: none !important;
 }
 body.touring #stageGL {

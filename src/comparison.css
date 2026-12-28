@@ -193,7 +193,13 @@
   min-width: 0;
 }
 #tvOpenings input {
-  vertical-align: middle;
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+}
+#tvOpenings output {
+  color: var(--accent);
+  font-size: 11px;
 }
 #tvSun output {
   float: right;
