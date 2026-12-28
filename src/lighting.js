@@ -16,6 +16,23 @@ export function pictureGain(level) {
   return (level / standardBrightness) ** 2
 }
 
+// Optional starting settings for a shared view. Missing and malformed
+// parameters leave the owner's layout alone, including a dark display.
+export function readLightStudy(query) {
+  if (query.get('view') !== 'sun') return null
+  const percent = (key) => {
+    const value = query.get(key)
+    return /^(?:100|[1-9]?\d)$/.test(value) ? Number(value) : undefined
+  }
+  const lamps = query.get('lamps')
+  return {
+    fittings: query.get('camera') === 'lights',
+    roomLights: lamps === 'on' ? true : lamps === 'off' ? false : undefined,
+    tvBrightness: percent('brightness'),
+    open: percent('shades'),
+  }
+}
+
 const linear = Float32Array.from(
   { length: 256 },
   (_, i) => new T.Color().setRGB(i / 255, 0, 0, T.SRGBColorSpace).r,

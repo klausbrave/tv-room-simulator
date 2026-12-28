@@ -76,7 +76,7 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
     Math.max(0.55, Math.ceil(panel.h * 50) / 100 + 0.02),
     Math.min(2.3, Math.floor((H - panel.h / 2 - 0.02) * 100) / 100),
   )
-  const cabinet = [1.3, 1.6, 1.9, 2.2].find((w) => w >= Math.max(panel.w, panel.footWidth))
+  const cabinet = [1.3, 1.6, 1.8, 1.9, 2.2].find((w) => w >= Math.max(panel.w, panel.footWidth))
   const w = mount ? panel.w : cabinet
   const excluded = [],
     winners = []

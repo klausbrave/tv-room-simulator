@@ -180,7 +180,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  </section>
  <section id="tvPictures" hidden>
  <div class="tvPair" id="pictureGrid"></div>
- <p id="priceHint">Harvey Norman NZ listings · ${asOf}. Edit either price to try a quote. Excludes delivery and installation. Prices and stock change.</p>
+ <p id="priceHint">NZ listings · Harvey Norman ${asOf} · Magness Benrow 29 Dec 2026. Edit prices to compare quotes. Check stock, delivery and installation.</p>
  <div class="tvPair">${pair((k) => `<label class="tvQuote">${k} · NZ$<input type="number" min="0" max="999999" step="1" inputmode="numeric" id="quote${k}"></label>`)}</div>
  <button id="clearQuotes">Reset prices</button>
  </section>
@@ -489,7 +489,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
         models.find((p) => p.diagonal === room.size) ||
         current
       selection.B = selection.A.series === 'G6' ? models[4] : models[3]
-      if (selection.A.diagonal === 77) selection.B = models[2]
+      if ([55, 77].includes(selection.A.diagonal)) selection.B = byModel('OLED65C66LA.ANR')
+      if (selection.A.model === 'OLED65C66LA.ANR') selection.B = byModel('OLED55C66LA.ANR')
     }
     populate()
     refreshQuotes()

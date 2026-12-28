@@ -12,7 +12,7 @@ import { normalise as finishes } from './acoustics.js'
 import { sunRoom } from './sun-room.js'
 import { photographic } from './ambient.js'
 import { roomRadiance } from './radiance.js'
-import { readLighting, standardBrightness } from './lighting.js'
+import { readLighting, readLightStudy, standardBrightness } from './lighting.js'
 import { lookingGlass } from './looking-glass.js'
 import { dressSeating } from './upholstery.js'
 import { dressFloor } from './floorcraft.js'
@@ -87,7 +87,8 @@ import {
 } from './mount.js'
 import { pointerNDC, startLook, dragLook } from './pointer.mjs'
 import { groupLayout, groupExamples, fitAtAngle } from './sightlines.js'
-import { device, byModel } from './models.js'
+import { device, byModel, resizeTV } from './models.js'
+import { gathering, gatherings, hostLayout } from './gatherings.js'
 import { bindComparison } from './comparison.js'
 import { viewingPanel, drawViews } from './sight-panel.js'
 import { player } from './player.js'
@@ -251,7 +252,12 @@ export async function start() {
     orig.points.medallion.z = 2.37
   }
   registerSpeakers(model, objects, orig.points)
-  if (!demo) {
+  if (demo) {
+    const group = document.createElement('optgroup')
+    group.label = 'One TV position · different occasions'
+    for (const [id, { title }] of Object.entries(gatherings)) group.append(new Option(title, id))
+    $('preset').options[0].after(group)
+  } else {
     $('preset').innerHTML = '<option value="lounge">My room</option>'
     $('traditions').hidden = true
     for (const op of $('which').options)
@@ -270,6 +276,7 @@ export async function start() {
       p = a.points
     if (!demo) return a
     a.preset = name
+    if (gathering(name)) return hostLayout(a, name, dims)
     const move = (id, x, z, yaw) => Object.assign(p[id], { x, z, a: yaw, hide: false })
     const hide = (...ids) => ids.forEach((id) => (p[id].hide = true))
     if (Object.hasOwn(groupExamples, name)) return groupLayout(a, 8, name)
@@ -363,7 +370,7 @@ export async function start() {
     a.waves = v.waves !== false
     if (Number.isFinite(v.forward)) a.forward = clamp(v.forward, 0, 2)
     if (Number.isFinite(v.gap)) a.gap = clamp(v.gap, 0.5, 3.9)
-    if ([1.3, 1.6, 1.9, 2.2].includes(v.cabinet)) a.cabinet = v.cabinet
+    if ([1.3, 1.6, 1.8, 1.9, 2.2].includes(v.cabinet)) a.cabinet = v.cabinet
     for (const [k, l, h] of [
       ['height', 0.55, 2.3],
       ['base', 0.32, 0.86],
@@ -404,8 +411,16 @@ export async function start() {
   if ([...$('preset').options].some((o) => o.value === query.get('layout')))
     s = preset(query.get('layout'))
   if (sizes.includes(+query.get('size'))) {
-    s.size = +query.get('size')
-    delete s.model
+    resizeTV(s, +query.get('size'))
+  }
+  const studyLight = readLightStudy(query)
+  if (studyLight) {
+    s.roomLights = studyLight.roomLights ?? s.roomLights
+    s.tvBrightness = studyLight.tvBrightness ?? s.tvBrightness
+    if (studyLight.open !== undefined) {
+      s.coverings = coveringsFor(dims, s.coverings, privateRoom)
+      for (const c of s.coverings) if (c) c.open = studyLight.open
+    }
   }
   let compareSize = s.size === 55 ? 65 : 55
   const focusItem = query.get('item')
@@ -423,6 +438,7 @@ export async function start() {
     cam,
     metrics,
     visible = [],
+    lightingView = false,
     sideAngle = 0,
     pitch = 0,
     planScale = 1
@@ -623,6 +639,7 @@ export async function start() {
   }
   function resetWalk() {
     northReference = false
+    lightingView = false
     stopMovement()
     sideAngle = pitch = 0
     if (mode === 'walk' && metrics) walkStart()
@@ -1035,6 +1052,8 @@ export async function start() {
     top.lookAt(W / 2 + pan[0], 0, D / 2 + pan[1])
     seat.aspect = ratio
     if (tour) frameSpot(seat, tour, acrossRoom())
+    else if (mode === 'seat' && lightingView)
+      seat.fov = Math.max(70, 2 * Math.atan(Math.tan(37 * rad) / ratio) * deg)
     else if (mode === 'walk' && northReference)
       seat.fov = clamp(2 * Math.atan(1.07 / ratio) * deg, 63, 95)
     else if (mode === 'walk' && walkReturn !== 'seat')
@@ -1097,7 +1116,8 @@ export async function start() {
       if (u.side && !P(k)) o.visible = !cut[u.side]
       // Clear the print from the TV wall in the two furnished presets.
       // The original arrangement retains it at the photographed height.
-      if (k === 'autumn' && acrossRoom()) o.visible = false
+      if (k === 'autumn' && (acrossRoom() || (gathering(s.preset) && artInWay(k))))
+        o.visible = false
       if (
         demo &&
         s.wall &&
@@ -1149,7 +1169,7 @@ export async function start() {
       lastShadowView = shadowView
       lastShadowFrame = sunFrame
     }
-    const bulb = dress(mode, inspection, s.roomLights)
+    const bulb = dress(mode, inspection, s.roomLights, !!gathering(s.preset))
     const bounced = illuminate.update(
       lightingState,
       cam,
@@ -1570,6 +1590,13 @@ export async function start() {
       t = tv(),
       sp = spec()
     if (compareSize === s.size) compareSize = s.size === 55 ? 65 : 55
+    const social =
+      gathering(s.preset) &&
+      !gathering(s.preset).film &&
+      s.tvBrightness === 0 &&
+      !['setup', 'study'].includes(tab) &&
+      !showLines &&
+      !versus
     const issues = []
     const pair = (a, b) => issues.push(label(a) + ' overlaps ' + label(b).toLowerCase())
     for (let i = 0; i < visible.length; i++) {
@@ -1625,8 +1652,8 @@ export async function start() {
       issues.push('TV feet are wider than the console. Choose a wider console.')
     else if (!s.wall && sp.w > s.cabinet) issues.push('Screen overhangs the console')
     if (t.h > H || t.y < 0) issues.push('Check vertical clearance')
-    if (m.behind) issues.unshift('You are behind the screen. Rotate or move the TV')
-    if (m.turn > 70) issues.unshift('Sofa faces away from the screen. Rotate the sofa')
+    if (!social && m.behind) issues.unshift('You are behind the screen. Rotate or move the TV')
+    if (!social && m.turn > 70) issues.unshift('Seat faces away from the screen. Rotate the seat')
     const face = screenFrame(s)
     const hits = [0, 0.42, -0.42]
       .flatMap((u) =>
@@ -1636,7 +1663,7 @@ export async function start() {
         }),
       )
       .filter(Boolean)
-    if (hits.length)
+    if (!social && hits.length)
       issues.unshift([...new Set(hits)].map(label).join(' / ') + ' obstructs part of the screen')
     const fit = $('wallFit')
     fit.hidden = !atBookcaseWall()
@@ -1659,13 +1686,25 @@ export async function start() {
         'Measure between the trims and check curtain and door clearance.'
     }
     $('issue').textContent = issues.join(' · ')
-    $('readings').innerHTML = [
-      [mode === 'walk' ? 'Seat to TV' : 'Eye to TV', distanceText(m.dist)],
-      ['Screen angle', m.behind ? '—' : angle(m.fov)],
-      ['Off-axis', angle(m.off), m.off > 35],
-      ['Head turn', angle(m.turn), m.turn > 35],
-      ['Vertical angle', signed(m.tilt), Math.abs(m.tilt) > 15],
-    ]
+    const dining = sofas.filter((k) => P(k).kind === 'dining').length
+    const total = sofas.reduce((sum, k) => sum + seatCount(P(k)), 0)
+    $('readings').innerHTML = (
+      social
+        ? [
+            ['Seated', s.people.length + ' / ' + total],
+            ['Lounge seats', total - dining - sofas.filter((k) => P(k).kind === 'floor').length],
+            ['Dining chairs', dining],
+            ['Seat faces', compass(mid, add(mid, vec(p.a)), s.north)],
+            ['TV picture', 'Off'],
+          ]
+        : [
+            [mode === 'walk' ? 'Seat to TV' : 'Eye to TV', distanceText(m.dist)],
+            ['Screen angle', m.behind ? '—' : angle(m.fov)],
+            ['Off-axis', angle(m.off), m.off > 35],
+            ['Head turn', angle(m.turn), m.turn > 35],
+            ['Vertical angle', signed(m.tilt), Math.abs(m.tilt) > 15],
+          ]
+    )
       .map(
         ([k, v, hot]) =>
           '<div class="' + (hot ? 'hot' : '') + '"><span>' + k + '</span><b>' + v + '</b></div>',
@@ -1976,15 +2015,17 @@ export async function start() {
   function saveDraft() {
     write('draft', s)
     // A shared preset starts a study once. Refreshes after edits should restore the draft.
+    const overrides = studyLight
+      ? ['layout', 'size', 'lamps', 'brightness', 'shades']
+      : ['layout', 'size']
     if (
       storeOK &&
-      (query.has('layout') || query.has('size') || query.get('view') === 'chair') &&
+      (overrides.some((key) => query.has(key)) || query.get('view') === 'chair') &&
       location.protocol !== 'file:'
     ) {
-      query.delete('layout')
-      query.delete('size')
+      for (const key of overrides) query.delete(key)
       query.delete('viewer')
-      query.delete('camera')
+      if (!studyLight) query.delete('camera')
       if (query.get('view') === 'chair') query.delete('view')
       window.history.replaceState(null, '', location.pathname + '?' + query + location.hash)
     }
@@ -2018,6 +2059,10 @@ export async function start() {
   $('look').onclick = () => {
     straight = !straight
     sideAngle = pitch = 0
+    if (lightingView) {
+      lightingView = false
+      resize()
+    }
     sync()
   }
   $('snap').onclick = () => {
@@ -2065,12 +2110,17 @@ export async function start() {
     }
     mode = name
     if (name === 'walk') inspection = false
-    if (name === '2d' && tab !== 'sound') showLines = true
+    if (
+      name === '2d' &&
+      tab !== 'sound' &&
+      (!gathering(s.preset) || gathering(s.preset).film || tab === 'study')
+    )
+      showLines = true
     if (fromSofa) {
       stopMovement()
       sideAngle = pitch = 0
     } else resetWalk()
-    straight = false
+    straight = name === 'seat' && !!gathering(s.preset) && !gathering(s.preset).film
     controls.enabled = name === '3d'
     resize()
     sync()
@@ -2450,8 +2500,7 @@ export async function start() {
     if (n === s.size) return
     compareSize = s.size
     act(() => {
-      s.size = n
-      delete s.model
+      resizeTV(s, n)
     })
   }
   for (const b of all('[data-size]')) b.onclick = () => changeSize(+b.dataset.size)
@@ -2588,9 +2637,16 @@ export async function start() {
   $('preset').onchange = (e) => {
     if (!e.target.value) return
     if (Object.hasOwn(groupExamples, e.target.value)) return loadGroup(e.target.value)
+    const occasion = gathering(e.target.value)
     act(() => {
       let before = s
       s = preset(e.target.value)
+      if (occasion) {
+        for (const k of ['north', 'freeEye', 'aisle', 'finishes']) s[k] = before[k]
+        if (gathering(before.preset))
+          for (const k of ['size', 'base', 'model', 'cabinet']) s[k] = before[k]
+        return
+      }
       for (const k of [
         'north',
         'coverings',
@@ -2604,7 +2660,12 @@ export async function start() {
       ])
         s[k] = before[k]
     })
-    if (tab === 'sound') tab = 'setup'
+    if (occasion) {
+      tab = occasion.film ? 'study' : 'room'
+      showLines = !!occasion.film
+      straight = !occasion.film
+      $('scroll').scrollTop = 0
+    } else if (tab === 'sound') tab = 'setup'
     fit()
     sync()
     canvas.focus({ preventScroll: true })
@@ -3263,12 +3324,20 @@ export async function start() {
   })
   optionUnits()
   const initial = query.get('view')
+  if (!initial && gathering(s.preset) && !gathering(s.preset).film) tab = 'room'
   if (demo && ['feng', 'vastu'].includes(initial)) {
     tab = initial
     mode = '2d'
   }
   if (initial === 'plan') mode = '2d'
-  if (initial === 'seat' || (initial === 'sun' && query.get('camera') === 'seat')) mode = 'seat'
+  if (
+    initial === 'seat' ||
+    (studyLight && (studyLight.fittings || query.get('camera') === 'seat'))
+  ) {
+    const visitor = s.people[Number(query.get('viewer')) - 1]
+    if (visitor) useSeat(s, visitor.sofa, visitor.seat)
+    mode = 'seat'
+  }
   if (initial === 'sound') {
     tab = 'sound'
     s.audio = 'pair'
@@ -3303,6 +3372,18 @@ export async function start() {
   }
   controls.enabled = mode === '3d'
   fit()
+  if (
+    mode === 'seat' &&
+    (query.get('look') === 'forward' || (gathering(s.preset) && !gathering(s.preset).film))
+  )
+    straight = true
+  if (studyLight?.fittings) {
+    // Show the lights over the TV and the wall beside it in one view.
+    // "Look at TV" returns to the normal viewing angle for size comparisons.
+    lightingView = straight = true
+    pitch = 16 * rad
+    resize()
+  }
   sync()
   if (initial === 'chair') inspect()
   if (demo ? hasView(initial) : Object.hasOwn(planViews, initial)) visit(initial)

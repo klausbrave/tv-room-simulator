@@ -1009,7 +1009,7 @@ export function tailorSeat(group) {
         panels.push(g)
         o.removeFromParent()
       }
-    add(part, mergeGeometries(panels), mat)
+    if (panels.length) add(part, mergeGeometries(panels), mat)
     for (const g of panels) g.dispose()
   }
 }

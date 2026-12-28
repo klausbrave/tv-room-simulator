@@ -133,13 +133,11 @@ export function groupLayout(s, count = 8, name = 'audience') {
   const last = list.splice(6, 1)[0]
   list.splice(name === 'clear' ? 7 : 8, 0, last)
   const heights = [165, 180, 171, 158, 177, 174, 182, 162, 169]
-  s.people = list
-    .slice(0, count)
-    .map((v, i) => ({
-      ...v,
-      profile: i === 0 ? 'mum' : i === 1 ? 'dad' : 'guest',
-      height: heights[i],
-    }))
+  s.people = list.slice(0, count).map((v, i) => ({
+    ...v,
+    profile: i === 0 ? 'mum' : i === 1 ? 'dad' : 'guest',
+    height: heights[i],
+  }))
   useSeat(s, 'emerald', 0)
   return s
 }
@@ -292,7 +290,7 @@ export function analyse(s, panel) {
       }
       // Keep the shape of a chair fixed when its viewer leaves.
       if (!(
-        p.kind ||
+        (p.kind && furniture[p.kind]?.places) ||
         p.seat ||
         p.places ||
         p.seating ||

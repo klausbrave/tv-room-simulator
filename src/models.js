@@ -80,7 +80,7 @@ export const models = [
     price: 3185,
     mm: [1441, 826, 880, 470, 230, 18.4, '300 × 200'],
     link: 'https://www.lg.com/nz/tv-soundbars/oled-evo/oled65c66la/',
-    shop: 'https://www.harveynorman.co.nz/tv-and-audio/televisions/lg-65-c6-smart-4k-oled-evo-ai-tv-2026-with-webos-26.html',
+    shop: 'https://magnessbenrow.co.nz/lg-65-c6-4k-uhd-oled-evo-smart-tv-oled65c66la/',
   },
   {
     diagonal: 65,
@@ -112,6 +112,16 @@ export const models = [
     link: 'https://www.lg.com/nz/tv-soundbars/oled-evo/oled77c66la/',
     shop: 'https://www.harveynorman.co.nz/tv-and-audio/televisions/lg-77-c6-smart-4k-oled-evo-ai-tv-2026-with-webos-26.html',
   },
+  {
+    diagonal: 55,
+    brand: 'LG',
+    series: 'C6',
+    model: 'OLED55C66LA.ANR',
+    price: 2985,
+    mm: [1222, 703, 757, 470, 230, 15.9, '300 × 200'],
+    link: 'https://www.lg.com/nz/tv-soundbars/oled-evo/oled55c66la/',
+    shop: 'https://magnessbenrow.co.nz/lg-55-c6-4k-uhd-oled-evo-smart-tv-oled55c66la/',
+  },
 ].map(({ mm, ...tv }) => {
   const [w, h, withStand, footWidth, footDepth, weight, vesa] = mm
   const { diagonal, series } = tv
@@ -123,6 +133,7 @@ export const models = [
     angleUrl: path && 'https://www.choose.tv/us/tv/reviews/' + path,
     ...tv,
     ...profile,
+    nits: diagonal === 65 ? profile.nits : undefined,
     w: w / 1000,
     h: h / 1000,
     withStand: withStand / 1000,
@@ -137,6 +148,17 @@ export const models = [
   }
 })
 export const byModel = (id) => models.find((m) => m.model === id)
+export function resizeTV(s, size) {
+  const family = byModel(s.model)
+  const match =
+    family &&
+    models.find(
+      (tv) => tv.brand === family.brand && tv.series === family.series && tv.diagonal === size,
+    )
+  s.size = size
+  if (match) s.model = match.model
+  else delete s.model
+}
 export function device(s, fallback) {
   const picked = byModel(s.model)
   return picked?.diagonal === s.size ? picked : fallback[s.size]

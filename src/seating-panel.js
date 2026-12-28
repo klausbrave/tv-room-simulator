@@ -12,6 +12,7 @@ import {
   useSeat,
   setEye,
   seatedEye,
+  sizeLimits,
 } from './seats.js'
 import { clamp, constrain, sight } from './study.mjs'
 import { units } from './units.js'
@@ -21,13 +22,7 @@ const all = (selector) => [...document.querySelectorAll(selector)]
 const dims = { pieceWidth: 'w', pieceDepth: 'd', pieceHeight: 'h', pieceCushion: 'cushion' }
 
 export function bindSeating({ state, act, chairIds, label, view, tab, focus, screen, W, D }) {
-  const limits = (p, key) =>
-    ({
-      w: [0.5, Math.min(3.5, W, D)],
-      d: [0.45, Math.min(1.6, W, D)],
-      h: [Math.max(0.65, p.cushion + 0.2), 1.65],
-      cushion: [0.3, Math.min(0.65, p.h - 0.2)],
-    })[key]
+  const limits = (p, key) => sizeLimits(p, W, D)[key]
   const current = () => occupant(state())
   const sit = (s, id, slot) => {
     useSeat(s, id, slot)
@@ -122,6 +117,7 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     $('sofa').value = $('personSeat').value = s.sofa
     $('seatActions').hidden = !ids.includes(s.selected)
     $('measure').hidden = !o.kind && !o.editable
+    $('pieceCushion').closest('label').hidden = seatCount(o) === 0
     $('inspect').hidden = o.hide
     if (o.kind || o.editable)
       for (const [id, name] of Object.entries(dims)) {

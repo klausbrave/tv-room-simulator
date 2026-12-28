@@ -734,11 +734,12 @@ export function roomDetails({ objects, ceiling, dims, demo, look }) {
     readingGlasses(diary)
     ficus(group('marble', 0.0, 0.44, 0.0), 71, 1.05)
   }
-  return function dress(mode, isolate, roomLights) {
+  return function dress(mode, isolate, roomLights, clearTables = false) {
     const visible = look.styled && !isolate && mode !== '2d'
     const brightness = Number(roomLights && visible)
-    for (const group of dressed) group.visible = visible
-    if (shade && visible && objects['pine-table'].visible) {
+    for (const group of dressed)
+      group.visible = visible && (!clearTables || group.parent === objects.cantilever)
+    if (shade && visible && !clearTables && objects['pine-table'].visible) {
       pos.copy(shade(brightness))
       return power.set(pos.x, pos.y, pos.z, brightness * 0.37)
     }

@@ -227,9 +227,43 @@ async function review() {
     assert.equal(await value('sunBrightness'), '0')
     await click('[data-brightness="sunBrightness"] button')
     assert.equal(await value('tvBrightness'), '65')
+    await p.goto(
+      origin + '/?layout=pair&view=sun&camera=seat&viewer=2&lamps=off&brightness=43&shades=0',
+    )
+    await ready()
+    assert.equal(await text('lightState'), 'Off')
+    assert.equal(await value('tvBrightness'), '43')
+    assert.match(await text('readings'), /33\.4°/)
+    await click('[data-tab="setup"]')
+    await click('[data-size="55"]')
+    assert.match(await text('readings'), /28\.5°/)
+    await change('preset', 'ten')
+    assert.equal(await p.locator('#seatMap button').count(), 10)
+    assert.equal(await value('allSizes'), '55')
+    assert.equal(await value('consoleWidth'), '1.8')
+    await p.reload()
+    await ready()
+    assert.equal(await value('preset'), 'ten')
+    assert.equal(await value('allSizes'), '55')
+    await change('preset', 'circle12')
+    assert.match(await text('readings'), /12 \/ 12/)
+    assert.equal(await value('tvBrightness'), '0')
+    await change('preset', 'daytime')
+    assert.match(await text('readings'), /2 \/ 7/)
+    const seats = () => p.locator('#sofa option').count()
+    const before = await seats()
+    for (const kind of ['stool', 'yoga', 'floor', 'dining']) {
+      await click('[data-furnish="' + kind + '"]')
+      assert.equal(await p.locator('#seatActions').isVisible(), ['floor', 'dining'].includes(kind))
+    }
+    assert.equal(await seats(), before + 2)
+    await p.reload()
+    await ready()
+    assert.equal(await seats(), before + 2)
+    assert.equal(await value('preset'), 'daytime')
     assert.deepEqual(errors, [])
     console.log(
-      'Passed camera, editing, cancellation, history, wall controls, units, group aiming, lights, TV brightness and reload',
+      'Passed camera, editing, cancellation, history, wall controls, units, group aiming, lights, brightness, seating, furniture and reload',
     )
   } finally {
     await browser?.close()

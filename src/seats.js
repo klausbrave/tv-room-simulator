@@ -6,6 +6,26 @@ export const furniture = {
   high: { label: 'High-back chair', w: 0.78, d: 0.85, h: 1.06, cushion: 0.44, places: 1 },
   love: { label: 'Sand loveseat', w: 1.66, d: 0.86, h: 0.88, cushion: 0.45, places: 2 },
   couch: { label: 'Sand sofa', w: 2.04, d: 0.91, h: 0.89, cushion: 0.45, places: 3 },
+  dining: { label: 'Dining chair', w: 0.5, d: 0.52, h: 0.88, cushion: 0.45, places: 1 },
+  floor: { label: 'Floor cushion', w: 0.58, d: 0.56, h: 0.41, cushion: 0.09, places: 1 },
+  stool: { label: 'Footstool', w: 0.42, d: 0.37, h: 0.35, cushion: 0, places: 0 },
+  yoga: { label: 'Yoga mat', w: 0.7, d: 1.85, h: 0.01, cushion: 0, places: 0 },
+}
+// Share limits between editing and import. Low cushions change eye height.
+export function sizeLimits(p, W, D) {
+  const floor = p.kind === 'floor',
+    mat = p.kind === 'yoga',
+    stool = p.kind === 'stool'
+  return {
+    w: [stool ? 0.25 : p.kind ? 0.45 : 0.5, Math.min(3.5, W, D)],
+    d: [stool ? 0.25 : p.kind ? 0.4 : 0.45, Math.min(mat ? 2.4 : 1.6, W, D)],
+    h: mat
+      ? [0.005, 0.03]
+      : stool
+        ? [0.15, 0.65]
+        : [Math.max(floor ? 0.26 : 0.65, p.cushion + 0.2), 1.65],
+    cushion: mat || stool ? [0, 0] : [floor ? 0.05 : 0.3, Math.min(floor ? 0.25 : 0.65, p.h - 0.2)],
+  }
 }
 export const profiles = {
   mum: { name: 'Mum', height: 165 },
@@ -15,7 +35,10 @@ export const profiles = {
 export const places = [1, 0, -1]
 export const placeName = (seat) => ['Left', 'Centre', 'Right'][1 - seat]
 export const seatCount = (p) => p.places ?? furniture[p.kind]?.places ?? (p.w < 1.15 ? 1 : 3)
-export const chairPlaces = (p) => (seatCount(p) === 2 ? [1, -1] : seatCount(p) === 1 ? [0] : places)
+export function chairPlaces(p) {
+  const count = seatCount(p)
+  return count === 0 ? [] : count === 1 ? [0] : count === 2 ? [1, -1] : places
+}
 export const seatOffset = (chair, seat) => chair.w * (seatCount(chair) === 3 ? 0.27 : 0.213) * seat
 export const occupant = (s, sofa = s.sofa, seat = s.seat) =>
   s.people.find((p) => p.sofa === sofa && p.seat === seat)
@@ -42,7 +65,7 @@ export function setEye(s, metres) {
 }
 export const seatIds = (s, original) =>
   [...original, ...Object.keys(s.points).filter((k) => s.points[k].kind)].filter(
-    (k) => !s.points[k].hide,
+    (k) => !s.points[k].hide && seatCount(s.points[k]) > 0,
   )
 export function addViewer(s, profile, ids) {
   // Try the highlighted seat, then the same sofa, then the other available seats.
@@ -127,7 +150,11 @@ export function placeFurniture(s, kind, W, D) {
 export function restoreSeating(target, saved, original, W, D) {
   for (const [id, p] of Object.entries(saved.points)) {
     if (!/^added_[1-9]\d*$/.test(id) || target.points[id]) continue
-    if (!p || !Object.hasOwn(furniture, p.kind) || ![p.w, p.h, p.d, p.cushion].every(Number.isFinite))
+    if (
+      !p ||
+      !Object.hasOwn(furniture, p.kind) ||
+      ![p.w, p.h, p.d, p.cushion].every(Number.isFinite)
+    )
       throw Error('Invalid furniture')
     const chair = {
       kind: p.kind,
@@ -135,13 +162,12 @@ export function restoreSeating(target, saved, original, W, D) {
       y: 0,
       z: 0,
       a: 0,
-      w: clamp(p.w, 0.5, Math.min(W, D, 3.5)),
-      d: clamp(p.d, 0.45, 1.6),
-      h: clamp(p.h, 0.65, 1.65),
-      cushion: clamp(p.cushion, 0.3, 0.65),
+      cushion: 0,
       hide: false,
     }
-    chair.cushion = Math.min(chair.cushion, chair.h - 0.2)
+    const limits = sizeLimits(chair, W, D)
+    for (const key of ['w', 'd', 'h']) chair[key] = clamp(p[key], ...limits[key])
+    chair.cushion = clamp(p.cushion, ...sizeLimits(chair, W, D).cushion)
     target.points[id] = chair
   }
   if (target.points.coral && saved.points.coral?.places === 2) target.points.coral.places = 2

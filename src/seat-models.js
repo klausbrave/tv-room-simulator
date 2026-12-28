@@ -287,6 +287,65 @@ function sofa(base, top, two = false) {
     soft(top, fabric, two ? 0.826 : 0.568, 0.508, 0.219, x, 0.626, -0.247, 0.072).rotation.x = -0.18
   }
 }
+function occasional(base, top, kind) {
+  if (kind === 'yoga') {
+    const pad = plain(0x466d70),
+      mark = plain(0xb8cfc3)
+    mesh(base, new RoundedBoxGeometry(0.7, 0.009, 1.85, 3, 0.004), pad, 0, 0.0045, 0)
+    for (const sign of [-1, 1]) {
+      mesh(base, new T.BoxGeometry(0.54, 0.001, 0.003), mark, 0, 0.0095, sign * 0.79)
+      mesh(base, new T.BoxGeometry(0.003, 0.001, 0.22), mark, 0, 0.0095, sign * 0.68)
+    }
+    return
+  }
+  if (kind === 'dining') {
+    const flax = weave('#c5ac83')
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const leg = mesh(
+          base,
+          new T.CylinderGeometry(0.022, 0.014, 0.406, 18),
+          timber,
+          side * 0.195,
+          0.204,
+          end * 0.192,
+        )
+        leg.rotation.z = side * 0.063
+        leg.rotation.x = -end * 0.048
+      }
+      soft(top, timber, 0.034, 0.48, 0.036, side * 0.198, 0.624, -0.211, 0.01).rotation.x = -0.113
+      soft(base, timber, 0.028, 0.046, 0.381, side * 0.184, 0.372, 0, 0.006)
+    }
+    soft(base, timber, 0.477, 0.037, 0.439, 0, 0.391, 0, 0.014)
+    soft(base, flax, 0.49, 0.074, 0.446, 0, 0.42, 0.036, 0.032)
+    soft(top, timber, 0.476, 0.093, 0.042, 0, 0.824, -0.229, 0.017).rotation.x = -0.11
+    for (let i = -2; i <= 2; i++)
+      soft(
+        top,
+        timber,
+        0.028,
+        0.399,
+        0.017,
+        i * 0.065,
+        0.611,
+        -0.201 - 0.004 * i * i,
+        0.006,
+      ).rotation.x = -0.11
+    return
+  }
+  if (kind === 'stool') {
+    feet(base, 0.302, 0.248)
+    const cloth = weave('#b59570')
+    soft(base, cloth, 0.41, 0.116, 0.36, 0, 0.165, 0, 0.034)
+    pipedSeat(base, cloth, 0.42, 0.14, 0.37, 0, 0.275, 0)
+    return
+  }
+  const cloth = weave('#6c8790')
+  pipedSeat(base, cloth, 0.572, 0.102, 0.55, 0, 0.053, 0)
+  soft(top, cloth, 0.555, 0.363, 0.118, 0, 0.232, -0.198, 0.054).rotation.x = -0.126
+  for (const side of [-1, 1])
+    soft(top, cloth, 0.067, 0.148, 0.265, side * 0.249, 0.127, -0.098, 0.031).rotation.x = -0.24
+}
 export function seatModel(kind) {
   if (!recipes.has(kind)) {
     const g = new T.Group(),
@@ -294,8 +353,9 @@ export function seatModel(kind) {
       top = new T.Group()
     g.add(base, top)
     if (kind === 'couch' || kind === 'love') sofa(base, top, kind === 'love')
-    else wingback(base, top, kind === 'leaf')
-    tailorSeat(g)
+    else if (kind === 'leaf' || kind === 'high') wingback(base, top, kind === 'leaf')
+    else occasional(base, top, kind)
+    if (kind !== 'yoga') tailorSeat(g)
     const box = new T.Box3().setFromObject(g, true)
     const { x, y, z } = box.getSize(new T.Vector3())
     for (const part of g.children) part.position.z = -(box.min.z + box.max.z) / 2
@@ -308,10 +368,17 @@ export function sizeModel(group, p) {
   // Seat and back scale separately, so changing seated height keeps the feet on the floor.
   const [base, top] = group.children
   const [w, tall, d] = group.userData.extent
+  if (furniture[p.kind]?.places === 0) {
+    group.scale.set(p.w / w, p.h / tall, p.d / d)
+    // Keep the leading edge above the pile of the sample rugs.
+    base.position.y = p.kind === 'yoga' ? 0.022 / group.scale.y : 0
+    return
+  }
+  const split = furniture[p.kind]?.cushion ?? 0.45
   group.scale.set(p.w / w, 1, p.d / d)
-  base.scale.y = p.cushion / 0.45
-  top.scale.y = (p.h - p.cushion) / (tall - 0.45)
-  top.position.y = p.cushion - 0.45 * top.scale.y
+  base.scale.y = p.cushion / split
+  top.scale.y = (p.h - p.cushion) / (tall - split)
+  top.position.y = p.cushion - split * top.scale.y
 }
 
 const skin = plain(0xbebfbe),
@@ -358,16 +425,25 @@ function figure(viewer, p) {
   shoulders.scale.set(0.216 * width, 0.078 * h, 0.101 * h)
   for (const side of [-1, 1]) {
     const x = side * 0.1 * width
-    limb(g, trousers, 0.139 * width, 0.149 * h, [x, 0.074 * h, -0.03], [x * 1.13, knee, kneeZ])
-    limb(
-      g,
-      trousers,
-      0.108 * width,
-      0.112 * h,
-      [x * 1.13, knee, kneeZ],
-      [x * 1.25, foot, kneeZ + 0.065 * h],
-    )
-    block(g, shoe, [0.118 * width, 0.084 * h, 0.237 * h], [x * 1.25, foot, kneeZ + 0.114 * h])
+    if (p.kind === 'floor') {
+      const bent = [side * 0.21, 0.109 * h, 0.201 * h]
+      const ankle = [-side * 0.063, 0.046 * side + 0.04, 0.315 * h]
+      limb(g, trousers, 0.138 * width, 0.125 * h, [x, 0.063, -0.034], bent)
+      limb(g, trousers, 0.1 * width, 0.11 * h, bent, ankle)
+      block(g, shoe, [0.16, 0.078, 0.09], [-side * 0.121, ankle[1], ankle[2] - 0.022]).rotation.y =
+        -side * 0.31
+    } else {
+      limb(g, trousers, 0.139 * width, 0.149 * h, [x, 0.074 * h, -0.03], [x * 1.13, knee, kneeZ])
+      limb(
+        g,
+        trousers,
+        0.108 * width,
+        0.112 * h,
+        [x * 1.13, knee, kneeZ],
+        [x * 1.25, foot, kneeZ + 0.065 * h],
+      )
+      block(g, shoe, [0.118 * width, 0.084 * h, 0.237 * h], [x * 1.25, foot, kneeZ + 0.114 * h])
+    }
     const elbow = [side * 0.187 * width, 0.221 * h, 0.038]
     limb(g, shirt, 0.097 * width, 0.112 * h, [side * 0.168 * width, shoulder - 0.01, -0.092], elbow)
     limb(g, skin, 0.078 * width, 0.079 * h, elbow, [x, 0.176 * h, 0.24])
@@ -390,9 +466,14 @@ export function viewerModels(scene) {
         chair = state.points[sofa]
       if (!chair || chair.hide || (fromSeat && state.sofa === sofa && state.seat === seat)) continue
       const id = sofa + '/' + seat
-      const shape = [viewer.height, seatedEye(viewer, chair), chair.w, chair.d, chair.cushion].join(
-        '/',
-      )
+      const shape = [
+        viewer.height,
+        seatedEye(viewer, chair),
+        chair.kind,
+        chair.w,
+        chair.d,
+        chair.cushion,
+      ].join('/')
       let actor = actors.get(id)
       if (actor?.userData.shape !== shape) {
         if (actor) discard(actor)

@@ -45,7 +45,7 @@ test('Auckland arc keeps local times across opposite seasons and clock changes',
   }
 })
 test('Panel tests stay tied to the listed diagonal and stand geometry', () => {
-  assert.equal(models.length, 6)
+  assert.equal(models.length, 7)
   assert.equal(models.filter((p) => p.loss45 != null).length, 4)
   for (const p of models) {
     assert.ok(p.footWidth <= p.w && p.footDepth > 0 && p.weight > 0 && p.active <= p.w)
