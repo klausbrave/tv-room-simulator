@@ -3,11 +3,12 @@ import { plan } from './comparison.js'
 import { walls } from './planner.js'
 import { bearingText } from './solar.js'
 import { acoustics } from './acoustics.js'
+import { units } from './units.js'
 import './options.css'
 
 const $ = (id) => document.getElementById(id)
-const m = (x) => x.toFixed(2) + ' m'
-const cm = (x) => Math.round(x * 100) + ' cm'
+const m = (x) => units.distance(x)
+const length = (x) => units.length(x, 1)
 const degrees = (x) => x.toFixed(1) + '°'
 const from = (side) => ({ back: 'left', right: 'top', front: 'right', left: 'bottom' })[side]
 export function bindOptions({
@@ -33,7 +34,6 @@ export function bindOptions({
       : room.id === 'my-room'
         ? 'My lounge'
         : 'Room'
-  $('roomIdentity').textContent = name + ' · ' + m(W) + ' × ' + m(D)
   if (!demo) $('measureRoom').textContent = 'Room dimensions'
   const dialog = document.createElement('dialog')
   dialog.id = 'optionsPanel'
@@ -50,23 +50,24 @@ export function bindOptions({
  )
    .map(([k, v]) => '<option value="' + k + '">' + v + '</option>')
    .join('')}</select></label>
- <label><span id="socketCorner">From corner (m)</span><input id="socketPos" type="number" step=".01" min="0" value="1.00" required></label></div>
+ <label><span id="socketCorner">From corner</span><input id="socketPos" type="number" step="any" inputmode="decimal" min="0" required></label></div>
  <p>Power distances are straight lines across the plan. Allow for the real route, furniture, outlet height and cable slack.</p></details>
  <div id="choices"></div>
  <p id="excludedOptions"></p>
- <details><summary>How the shortlist works</summary><p>We test up to five TV positions along the longest solid part of each wall, with the current seat position and optionally four centred alternatives. We exclude TV and selected seat conflicts, a 60 cm strip at doors and seats behind the screen. Other furniture stays put. Check full routes and door swings separately.</p>
+ <details><summary>How the shortlist works</summary><p>We test up to five TV positions along the longest solid part of each wall, with the current seat position and optionally four centred alternatives. We exclude TV and selected seat conflicts, a <span id="doorClearance"></span> strip at doors and seats behind the screen. Other furniture stays put. Check full routes and door swings separately.</p>
  <p>Each wall shows one candidate, prioritising clear views, then seats in the target range, worst blockage, fewer window paths and a field near 35°. Peak sun is shown separately. Sunlight is sampled every ten minutes. The reflection count is a daytime possibility, independent of cloud or brightness. A different placement could still work.</p></details>
  <h3>Shopping note</h3><p>Choose a layout above to see its measurements before moving anything.</p><pre id="shoppingList"></pre>
  <div class="row"><button id="saveShopping">Save note</button><button id="copyShopping">Copy note</button></div>`
   const storage = 'tv-room-power/' + (demo ? 'sample' : room.id)
   let list = [],
     chosen = 0,
+    offset = 1,
     socket = null
   try {
     const point = JSON.parse(localStorage.getItem(storage))
     if (point && Object.hasOwn(walls, point.side) && Number.isFinite(point.offset)) {
       $('socketWall').value = point.side
-      $('socketPos').value = point.offset
+      offset = point.offset
     }
   } catch {}
   const actions = {
@@ -95,35 +96,30 @@ export function bindOptions({
     const copy = [
       'TV Room Simulator · ' + (i ? walls[s.side] + ' wall' : 'Current room'),
       m(W) + ' wide × ' + m(D) + ' deep × ' + m(H) + ' ceiling',
-      s.size +
-        '″ ' +
-        p.model +
-        ' · ' +
-        (p.w * 100).toFixed(1) +
-        ' × ' +
-        (p.h * 100).toFixed(1) +
-        ' cm',
-      'Weight on feet · ' + p.weight + ' kg. VESA · ' + p.vesa + ' mm.',
+      s.size + '″ ' + p.model + ' · ' + units.dimensions(p.w, p.h),
+      'Weight on feet · ' + units.weight(p.weight) + '. VESA · ' + p.vesa + ' mm.',
       s.wall
-        ? 'Wall mount · centre ' + cm(s.centre) + ' above floor. Verify bracket, fixings and wall.'
+        ? 'Wall mount · centre ' +
+          length(s.centre) +
+          ' above floor. Verify bracket, fixings and wall.'
         : 'Console · ' +
-          cm(s.cabinet) +
-          ' wide × 42 cm deep × ' +
-          cm(s.base) +
+          length(s.cabinet) +
+          ' wide × ' +
+          length(0.42) +
+          ' deep × ' +
+          length(s.base) +
           ' high. Feet span ' +
-          Math.ceil(p.footWidth * 100) +
-          ' × ' +
-          Math.ceil(p.footDepth * 100) +
-          ' cm (rounded up).',
+          units.footprint(p.footWidth, p.footDepth) +
+          ' (rounded up).',
       !s.wall && (s.cabinet < p.footWidth || p.footDepth > 0.42)
         ? 'Warning · standard feet exceed console.'
         : !s.wall && s.cabinet < p.w
           ? 'Screen extends beyond the console.'
           : '',
       'Eye-level target · centre ' +
-        cm(a.heights.centre) +
+        length(a.heights.centre) +
         ', console top ' +
-        cm(a.heights.stand) +
+        length(a.heights.stand) +
         ' with these feet.',
       'Centres measured from left and top walls',
       'TV · ' + m(t.x) + ' across, ' + m(t.z) + ' down, yaw ' + Math.round(t.a) + '°',
@@ -201,25 +197,34 @@ export function bindOptions({
     <h3>${i ? walls[s.side] + ' wall' : 'Current layout'} · ${s.wall ? 'mount' : 'stand'}</h3>
     <b>${clear}/${n} clear · ${a.good}/${n} in range</b>
     <p>${weak}<br>${hits.exposed} with window paths · ${peak.count ? peak.percent + '% sunlit at ' + peak.time : 'no direct sun found'}<br>
-    ${s.wall ? 'Centre ' + cm(s.centre) : 'Console ' + cm(s.cabinet) + ' wide × ' + cm(s.base) + ' high'}${dist === null ? '' : ' · ≥ ' + m(dist) + ' to power'}</p>
+    ${s.wall ? 'Centre ' + length(s.centre) : 'Console ' + length(s.cabinet) + ' wide × ' + length(s.base) + ' high'}${dist === null ? '' : ' · ≥ ' + m(dist) + ' to power'}</p>
     <div class="choiceActions"><button data-note="${i}">Shopping note</button>${i ? '<button data-arrange="' + i + '">Try layout</button>' : ''}</div>
     </div></article>`
       })
       .join('')
     note(chosen)
   }
+  const socketNumber = (n) => (units.imperial ? units.shortNumber(n, 2) : n)
+  function refreshUnits() {
+    $('roomIdentity').textContent = name + ' · ' + units.roomSize(W, D)
+    $('doorClearance').textContent = units.length(0.6)
+    $('socketPos').value = Number.isFinite(offset) ? socketNumber(offset) : ''
+    if (dialog.open) render()
+  }
   function point() {
     const side = $('socketWall').value,
       input = $('socketPos'),
       limit = side === 'left' || side === 'right' ? D : W
     input.disabled = !side
-    input.max = limit
-    $('socketCorner').textContent = side ? 'From ' + from(side) + ' (m)' : 'From corner (m)'
-    socket = side && input.validity.valid ? { side, offset: input.valueAsNumber } : null
+    input.max = socketNumber(limit)
+    const unit = units.imperial ? 'in' : 'm'
+    $('socketCorner').textContent = 'From ' + (side ? from(side) : 'corner') + ' (' + unit + ')'
+    socket =
+      side && input.validity.valid && offset >= 0 && offset <= limit ? { side, offset } : null
     $('socketStatus').textContent = socket
       ? '· ' + walls[side] + ' wall, ' + m(socket.offset)
       : side
-        ? '· enter 0 to ' + limit + ' m'
+        ? '· enter 0 to ' + input.max + ' ' + unit
         : '· optional'
     try {
       if (socket || !side) localStorage.setItem(storage, JSON.stringify(socket))
@@ -261,7 +266,11 @@ export function bindOptions({
     display()
   }
   $('tryMount').onchange = $('tryMove').onchange = render
-  $('socketWall').onchange = $('socketPos').oninput = () => {
+  $('socketWall').onchange = $('socketPos').oninput = (event) => {
+    if (event.target.id === 'socketPos') {
+      const value = event.target.valueAsNumber
+      offset = units.imperial ? units.fromShort(value) : value
+    }
     point()
     display()
   }
@@ -306,5 +315,5 @@ export function bindOptions({
   }
   $('measureRoom').onclick = openPlan
   $('arrangeRoom').onclick = $('roomLayouts').onclick = open
-  return open
+  return { open, refreshUnits }
 }

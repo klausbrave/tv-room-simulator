@@ -1,8 +1,32 @@
 import { createPlan, readPlan, storageKey, walls, metres } from './planner.js'
+import { units, splitFeet, joinFeet, exactMetres } from './units.js'
 import './plan.css'
 
-const number = (key, label, n, min, max, id = '') =>
-  `<label>${label}<input type="number" ${id ? 'id="' + id + '"' : ''} data-m="${key}" value="${metres(n)}" step="0.001" min="${min}" max="${max}" inputmode="decimal" required></label>`
+// Keep the original metres alongside each displayed pair. Switching back and
+// forth must never move a window by the rounding error of the inch readout.
+function fields(key, label, n, id) {
+  const valid = Number.isFinite(n)
+  const [feet, inches] = valid ? splitFeet(n, 2) : ['', '']
+  const input = (value, suffix, name, secondary = false) =>
+    `<label><input type="number" ${id ? `id="${id}${secondary ? 'In' : ''}"` : ''}
+      ${secondary ? 'data-inch' : `data-m="${key}"`} value="${value}" min="0" step="any"
+      aria-label="${label} in ${name}" inputmode="decimal"><span>${suffix}</span></label>`
+  if (!units.imperial) return input(valid ? exactMetres(n) : '', 'm', 'metres')
+  return input(feet, 'ft', 'feet') + input(inches, 'in', 'inches', true)
+}
+function number(key, label, n, id = '') {
+  return `<div class="lengthField"><span class="fieldName">${label}</span>
+    <div class="fieldValues" data-metres="${n}">${fields(key, label, n, id)}</div></div>`
+}
+function readLength(group) {
+  const primary = group.querySelector('[data-m]')
+  const secondary = group.querySelector('[data-inch]')
+  const values = [...group.querySelectorAll('input')]
+  if (values.every((el) => !el.value) || values.some((el) => !el.validity.valid)) return NaN
+  if (values.every((el) => el.value === el.defaultValue)) return Number(group.dataset.metres)
+  if (!secondary) return exactMetres(primary.valueAsNumber)
+  return joinFeet(+primary.value, +secondary.value)
+}
 const wallLength = (p, w) => (['left', 'right'].includes(w) ? p.depth : p.width)
 function preview(plan) {
   const { width: w, depth: d, openings } = plan
@@ -22,8 +46,7 @@ function preview(plan) {
     .join('')
   return `<svg viewBox="0 0 320 180" text-anchor="middle" fill="#344259" font-weight="700" font-size="12" role="img" aria-label="Room outline with numbered openings">
  <g transform="translate(${X} ${Y})"><rect width="${w * k}" height="${d * k}" fill="#fff" stroke="#485775" stroke-width="3"/>
- ${edges}<text x="${(w * k) / 2}" y="${(d * k) / 2 - 3}">${metres(w * d)} m²</text>
- <text x="${(w * k) / 2}" y="${(d * k) / 2 + 12}" font-size="10">${w} × ${d} m</text></g></svg>`
+ ${edges}</g></svg><div class="planSize">${units.roomSize(w, d)} · ${units.area(w * d)}</div>`
 }
 export function bindPlan({ dims, room, state }) {
   const saved = readPlan(),
@@ -56,8 +79,9 @@ export function bindPlan({ dims, room, state }) {
   }
   dialog.innerHTML = `<form id="planForm">
    <div class="row"><h2 id="planTitle">${saved ? 'Edit my room' : 'Build my room'}</h2><button type="button" id="planCancel">Cancel</button></div>
-   <p>Enter metres for a rectangular room. ${saved ? 'Your furniture stays in place where it fits. Check for overlaps after resizing.' : 'Start with a TV and a sofa, then add seats in Room.'} Your original room stays separate.</p>
-   <div id="planTop"><div class="planDims">${number('width', 'Width', start.width, 2.4, 12, 'planW')}${number('depth', 'Depth', start.depth, 2.4, 12, 'planD')}${number('height', 'Ceiling', start.height, 2, 5, 'planH')}</div><div id="planGrid"></div></div>
+   <p>Measure inside the walls of a rectangular room. ${saved ? 'Your furniture stays in place where it fits. Check for overlaps after resizing.' : 'Start with a TV and a sofa, then add seats in Room.'} Your original room stays separate.</p>
+   <div class="row planPreferences"><label for="planUnits">Units</label><select id="planUnits" aria-label="Measurement units"></select><span>TV sizes stay in inches.</span></div>
+   <div id="planTop"><div class="planDims"></div><div id="planGrid"></div></div>
    <div class="row planExtras"><h3>Openings</h3><button type="button" id="addPane">+ Window</button><button type="button" id="addDoor">+ Door</button></div>
    <p>Measure from the corner shown on each row. Sill and top are heights above the floor. Doors lead indoors.</p>
    <div id="planOpenings"></div>
@@ -67,7 +91,10 @@ export function bindPlan({ dims, room, state }) {
   const list = $('planOpenings')
   const inputs = (root) =>
     Object.fromEntries(
-      [...root.querySelectorAll('[data-m]')].map((el) => [el.dataset.m, el.valueAsNumber]),
+      [...root.querySelectorAll('[data-m]')].map((el) => [
+        el.dataset.m,
+        readLength(el.closest('.fieldValues')),
+      ]),
     )
   const values = () => ({
     ...inputs($('planTop')),
@@ -75,7 +102,7 @@ export function bindPlan({ dims, room, state }) {
       const { near, size, bottom = 0, top } = inputs(el)
       return {
         near,
-        far: metres(near + size),
+        far: exactMetres(near + size),
         bottom,
         top,
         type: el.dataset.type,
@@ -88,8 +115,18 @@ export function bindPlan({ dims, room, state }) {
     for (const [i, row] of Array.from(list.children).entries()) {
       row.querySelector('b').textContent =
         i + 1 + '. ' + (row.dataset.type === 'window' ? 'Window' : 'Door')
-      row.querySelector('[data-m="near"]').parentElement.firstChild.textContent =
+      const field = row.querySelector('[data-m="near"]').closest('.lengthField')
+      const label =
         'From ' + { back: 'left', front: 'right', left: 'bottom', right: 'top' }[p.openings[i].side]
+      field.querySelector('.fieldName').textContent = label
+      for (const input of field.querySelectorAll('input')) {
+        const suffix = input.hasAttribute('data-inch')
+          ? 'inches'
+          : units.imperial
+            ? 'feet'
+            : 'metres'
+        input.setAttribute('aria-label', label + ' in ' + suffix)
+      }
     }
     try {
       const plan = createPlan(p)
@@ -109,8 +146,8 @@ export function bindPlan({ dims, room, state }) {
       .map(([key, label]) => '<option value="' + key + '">' + label + ' wall</option>')
       .join('')}</select>
      <button type="button">Remove</button></div>
-     <div class="planDims">${number('near', 'From corner', near, 0, 12)}${number('size', 'Width', far - near, 0.1, 12)}
-     ${type === 'window' ? number('bottom', 'Sill', bottom, 0, 5) : ''}${number('top', 'Top', top, 0.1, 5)}</div>`
+     <div class="planDims">${number('near', 'From corner', near)}${number('size', 'Width', exactMetres(far - near))}
+     ${type === 'window' ? number('bottom', 'Sill', bottom) : ''}${number('top', 'Top', top)}</div>`
     el.querySelector('select').value = side
     el.querySelector('button').onclick = () => {
       el.remove()
@@ -150,7 +187,9 @@ export function bindPlan({ dims, room, state }) {
   }
   $('addPane').onclick = () => add('window')
   $('addDoor').onclick = () => add('portal')
-  $('planForm').oninput = validate
+  $('planForm').oninput = (event) => {
+    if (event.target.id !== 'planUnits') validate()
+  }
   $('planCancel').onclick = () => dialog.close()
   $('planExport').onclick = () => {
     const p = validate()
@@ -178,11 +217,27 @@ export function bindPlan({ dims, room, state }) {
   function open() {
     list.replaceChildren()
     $('planForm').reset()
+    $('planUnits').value = units.system
+    dialog.querySelector('#planTop .planDims').innerHTML =
+      number('width', 'Width', start.width, 'planW') +
+      number('depth', 'Depth', start.depth, 'planD') +
+      number('height', 'Ceiling', start.height, 'planH')
     start.openings.forEach(append)
     validate()
     dialog.showModal()
     dialog.scrollTop = 0
   }
+  function refreshUnits() {
+    if (!dialog.open) return
+    for (const group of dialog.querySelectorAll('.fieldValues')) {
+      const n = readLength(group)
+      const primary = group.querySelector('[data-m]')
+      const label = group.previousElementSibling.textContent
+      group.dataset.metres = n
+      group.innerHTML = fields(primary.dataset.m, label, n, primary.id)
+    }
+    validate()
+  }
   $('editPlan').onclick = open
-  return open
+  return { open, refreshUnits }
 }

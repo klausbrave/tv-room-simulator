@@ -3,6 +3,7 @@ import { clamp, intersects, local, norm, span } from './study.mjs'
 import { walls } from './planner.js'
 import { lighting } from './daylight.js'
 import { scanDay } from './sun-scan.js'
+import { units } from './units.js'
 
 export function wallPoint(side, offset, { W, D }, inset = 0) {
   return {
@@ -92,7 +93,7 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
       continue
     }
     if (hi - lo < w) {
-      reject('only ' + (hi - lo).toFixed(2) + ' m of continuous wall')
+      reject('only ' + units.distance(hi - lo) + ' of continuous wall')
       continue
     }
     let best,

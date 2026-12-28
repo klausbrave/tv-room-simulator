@@ -1,4 +1,5 @@
 import { acoustics, normalise } from './acoustics.js'
+import { foot, units } from './units.js'
 export function bindSound({ state, dims, act }) {
   const $ = (id) => document.getElementById(id)
   const el = $('roomTone')
@@ -19,30 +20,43 @@ export function bindSound({ state, dims, act }) {
     softArea: 'rug',
     drapes: 'curtains',
   }
+  const rugUnit = () => (units.imperial ? foot ** 2 : 1)
   for (const [id, key] of Object.entries(fields)) {
     const input = $(id)
     input.onchange = () =>
       act(() => {
         const s = state()
+        const value = input.tagName === 'SELECT' ? input.value : input.valueAsNumber
         s.finishes = normalise(
-          { ...s.finishes, [key]: input.tagName === 'SELECT' ? input.value : +input.value },
+          {
+            ...s.finishes,
+            [key]: key === 'rug' ? value * rugUnit() : value,
+          },
           dims.W * dims.D,
         )
       })
     if (input.tagName === 'INPUT')
-      input.oninput = () =>
-        ($(key === 'rug' ? 'rugVal' : 'drapeVal').textContent =
-          input.value + (key === 'rug' ? ' m²' : '%'))
+      input.oninput = () => {
+        if (key !== 'rug') $('drapeVal').textContent = input.value + '%'
+        else {
+          $('rugVal').textContent = units.area(input.valueAsNumber * rugUnit())
+          input.setAttribute('aria-valuetext', $('rugVal').textContent)
+        }
+      }
   }
   return () => {
     const s = state(),
       a = acoustics(dims, s),
       f = normalise(s.finishes, a.area)
-    $('softArea').max = Math.min(24, Math.floor((a.area - a.seatArea) * 2) / 2)
-    for (const [id, k] of Object.entries(fields)) $(id).value = f[k]
+    const step = units.imperial ? 1 : 0.5
+    $('softArea').step = step
+    $('softArea').max = Math.floor(Math.min(24, a.area - a.seatArea) / rugUnit() / step) * step
+    for (const [id, k] of Object.entries(fields))
+      $(id).value = k === 'rug' ? f.rug / rugUnit() : f[k]
     $('rugRow').hidden = f.floor === 'carpet'
     $('drapeRow').hidden = !a.glass
-    $('rugVal').textContent = a.rug.toFixed(1) + ' m²'
+    $('rugVal').textContent = units.area(a.rug)
+    $('softArea').setAttribute('aria-valuetext', $('rugVal').textContent)
     $('drapeVal').textContent = f.curtains + '%'
     const fmt = (t) => t.toFixed(2) + ' s'
     const bar = (label, t, color) =>
@@ -50,7 +64,7 @@ export function bindSound({ state, dims, act }) {
     $('toneGraph').innerHTML = bar('Bare', a.bare, '#8295b4') + bar('Furnished', a.mean, '#146e65')
     const options = [
       ['covering glass with lined curtains', { curtains: 100 }],
-      ['a 2 × 3 m padded rug', { rug: 6 }],
+      ['a ' + units.roomSize(2, 3) + ' padded rug', { rug: 6 }],
       ['cloth upholstery', { upholstery: 'cloth' }],
     ]
       .map(([label, v]) => [label, acoustics(dims, s, { ...f, ...v }).mean])
@@ -61,12 +75,12 @@ export function bindSound({ state, dims, act }) {
         ? 'Try ' + what + ' for an estimated ' + fmt(t) + ' decay.'
         : 'Compare with a hard floor to see the effect of the soft surfaces.'
     $('toneMath').textContent =
-      a.volume.toFixed(1) +
-      ' m³ · ' +
-      a.glass.toFixed(1) +
-      ' m² glazing · ' +
-      a.seatArea.toFixed(1) +
-      ' m² seating. ' +
+      units.volume(a.volume) +
+      ' · ' +
+      units.area(a.glass) +
+      ' glazing · ' +
+      units.area(a.seatArea) +
+      ' seating. ' +
       fmt(a.bands[0].room) +
       ' at 500 Hz and ' +
       fmt(a.bands[1].room) +

@@ -1,4 +1,5 @@
 import { checkRoom } from './validate.js'
+import { units } from './units.js'
 export const storageKey = 'tv-room-custom-v1'
 export const walls = { back: 'Top', right: 'Right', front: 'Bottom', left: 'Left' }
 export const metres = (n) => Math.round(n * 1000) / 1000
@@ -15,7 +16,13 @@ export function createPlan({ width, depth, height, openings }) {
     height < 2 ||
     height > 5
   )
-    throw new Error('Use 2.4–12 m for each wall and 2–5 m for the ceiling.')
+    throw new Error(
+      'Use ' +
+        units.roomRange(2.4, 12) +
+        ' for each wall and ' +
+        units.roomRange(2, 5) +
+        ' for the ceiling.',
+    )
   if (!Array.isArray(openings) || openings.length > 24) throw new Error('Use up to 24 openings.')
   const plan = {
     id: 'my-room',
@@ -29,8 +36,21 @@ export function createPlan({ width, depth, height, openings }) {
         far - near < 0.09999 ||
         top - bottom < 0.09999
       )
-        throw new Error('Check opening ' + (i + 1) + '. Width and height must be at least 10 cm.')
-      return { side, type, near, far, bottom: type === 'portal' ? 0 : bottom, top }
+        throw new Error(
+          'Check opening ' +
+            (i + 1) +
+            '. Width and height must be at least ' +
+            units.space(0.1) +
+            '.',
+        )
+      return {
+        side,
+        type,
+        near,
+        far,
+        bottom: type === 'portal' ? 0 : bottom,
+        top,
+      }
     }),
     tv: { x: width / 2, z: 0.27, a: 0 },
     items: [

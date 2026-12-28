@@ -1,3 +1,4 @@
+import { units } from './units.js'
 import {
   add,
   axis,
@@ -319,12 +320,14 @@ export function analyse(s, panel) {
 export function advice(row, panel) {
   const { m } = row
   if (m.behind) return 'Move the seat in front of the TV.'
-  const cm = (x) => Math.round(100 * x) + ' cm'
+  const length = units.length
   const result = []
   if (row.block.covered) result.push('Stagger the seats to clear the sightline.')
   if (m.off > angleLimit)
     result.push(
-      'Move ' + cm(Math.abs(m.shift) - m.perp * Math.tan(30 * rad)) + ' towards the TV centreline.',
+      'Move ' +
+        length(Math.abs(m.shift) - m.perp * Math.tan(30 * rad)) +
+        ' towards the TV centreline.',
     )
   if (m.turn > angleLimit) result.push('Turn the seat ' + Math.round(m.turn) + '° towards the TV.')
   if (Math.abs(m.tilt) > tiltLimit)
@@ -332,7 +335,7 @@ export function advice(row, panel) {
   if (m.off <= angleLimit && row.distance !== 'In range') {
     const near = m.fov > FOV_MAX
     const d = imageRadius(panel, near ? 39 : 31, m.off)
-    result.push('Move ' + cm(Math.abs(m.flat - d)) + (near ? ' back.' : ' closer.'))
+    result.push('Move ' + length(Math.abs(m.flat - d)) + (near ? ' back.' : ' closer.'))
   }
   return result.join(' ') || 'The screen fits the target range. No obstructions detected.'
 }

@@ -12,6 +12,12 @@ Choose **Plan my room** on the TV tab to enter your measurements, or start with 
 
 In the walkthrough, open **Light & detail**. The opening view uses illustrative late sunlight. Choose **Local sun path** to try your room's date, direction and time. Change **Shades** to see what closing them halfway does. Press **G** to compare reflected light at the same eye position. Use the **Sun** tab to set the location and adjust individual coverings.
 
+## Measurements
+
+The toolbar starts in **Metric** (metres and centimetres). Choose **Feet & inches** there or in **Plan my room** to switch the whole planner, including seat checks, power distances and shopping notes. On phones, look for **m/cm** or **ft/in**. The choice stays in this browser for all rooms on this site.
+
+Enter room dimensions and openings in metres or the two feet and inches boxes. A 12 ft 6 in wall is 3.81 m. TV diagonals always use inches. VESA mounting patterns stay in millimetres so they match bracket markings. Switching units leaves saved layouts, JSON measurements and viewing angles unchanged.
+
 ## Compare two arrangements
 
 1. Enter width, depth and ceiling height. Add windows and doors on the live plan. Each row names the corner to measure from. In **Room**, match your furniture or add a piece you are thinking of buying. Put people in their usual seats.
@@ -26,7 +32,7 @@ See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/R
 
 [Stand facing north at solar noon](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=sun&camera=north&time=noon). In this example the heat pump and corner doors are on the north wall, on the right of the plan. The compass shows the direction you face, or the direction at the top of the floor plan. Red points north. The gold dot marks the sun while it is above the horizon. **Face north** returns you to a north-facing view.
 
-With **Sun** open and the light on, drag a blind vertically or slide a curtain sideways in the room. The sliders also work in plan view and show how much fabric is out of the way, in percent and centimetres. **Change coverings** lets you try a roller, curtains gathered on either side or a pair that opens in the centre. Save a layout to keep these settings.
+With **Sun** open and the light on, drag a blind vertically or slide a curtain sideways in the room. The sliders also work in plan view and show how much fabric is out of the way, as a percentage and a length in your chosen units. **Change coverings** lets you try a roller, curtains gathered on either side or a pair that opens in the centre. Save a layout to keep these settings.
 
 The shadow masks, screen checks and TV comparison use the uncovered part of each pane, excluding the frame and central divider. Fabric is treated as opaque. The glass-clear percentage weights windows by area and gives a rough estimate of diffuse light. [SunCalc](https://github.com/mourner/suncalc) supplies the sun position. The daily peak check samples every ten minutes. A nearby roof, tree or cloud could change the result.
 

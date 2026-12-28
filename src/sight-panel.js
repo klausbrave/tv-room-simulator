@@ -12,11 +12,13 @@ import {
 import { chairPlaces, placeName, useSeat, setEye, cushionHeight } from './seats.js'
 import { clamp, add, vec } from './study.mjs'
 import './sight-panel.css'
+import { units } from './units.js'
+import { lengthSlider, readSlider } from './unit-controls.js'
 
 const $ = (id) => document.getElementById(id)
-const cm = (v) => Math.round(v * 100) + ' cm'
-const heightText = (v) => Math.round(v * 1000) / 10 + ' cm'
-const m = (v) => v.toFixed(2) + ' m'
+const length = (v) => units.length(v)
+const heightText = (v) => units.length(v, 1)
+const m = (v) => units.distance(v)
 const angle = (v) => v.toFixed(1) + '°'
 
 // Side elevation uses one scale for distance and height so the slope matches the actual vertical angle.
@@ -35,7 +37,7 @@ function sideProfile(s, r, panel) {
   const label =
     angle(Math.abs(tilt)) + (Math.abs(tilt) < 0.05 ? ' level' : tilt > 0 ? ' up' : ' down')
   const seat = y(s.points[r.sofa].y + cushionHeight(r.sofa, s.points[r.sofa]))
-  return `<svg viewBox="0 0 300 121" role="img" aria-label="Seat ${r.number} at ${cm(r.eye)}, screen centre at ${cm(s.centre)}, ${label}">
+  return `<svg viewBox="0 0 300 121" role="img" aria-label="Seat ${r.number} at ${length(r.eye)}, screen centre at ${length(s.centre)}, ${label}">
   <text x="9" y="15" font-weight="750">Seat ${r.number} · ${label}</text>
   <text x="291" y="15" text-anchor="end" fill="${color}">${Math.abs(tilt) > 15 ? 'Adjust height' : 'Within ±15°'}</text>
   <path d="M9 101H291 M${x0} ${eye}H${x}" stroke="#94a4b1" stroke-dasharray="3 3"/>
@@ -47,8 +49,8 @@ function sideProfile(s, r, panel) {
   ${s.wall ? `<path d="M${x + 4} ${y(h) - 5}V101" stroke="#adbac6" stroke-width="3"/>` : `<path d="M${x} ${y(low)}V${y(s.base)}" stroke="#222e46" stroke-width="4"/><rect x="${x - 9}" y="${y(s.base)}" height="${s.base * scale}" width="18" fill="#c29b6b"/>`}
   <path d="M${x} ${y(h)}V${y(low)}" stroke="#1d3047" stroke-width="5" stroke-linecap="round"/>
   <circle cx="${x}" cy="${centre}" r="3.4" fill="${color}" stroke="white"/>
-  <text x="${x + 10}" y="${centre + 4}" font-weight="750">${cm(s.centre)}</text>
-  <text x="9" y="116">Eyes at ${cm(r.eye)}</text><text x="291" y="116" text-anchor="end">${m(r.m.flat)} along floor</text>
+  <text x="${x + 10}" y="${centre + 4}" font-weight="750">${length(s.centre)}</text>
+  <text x="9" y="116">Eyes at ${length(r.eye)}</text><text x="291" y="116" text-anchor="end">${m(r.m.flat)} along floor</text>
  </svg>`
 }
 const esc = (v) =>
@@ -223,7 +225,7 @@ export function viewingPanel({
     <div id="viewProfile"></div>
     <div class="idealLabel">Suggested heights from the floor</div><div id="heightGuide"></div>
     <div class="study-head"><label id="mountLabel" for="mountSlider"></label><strong id="mountValue"></strong></div>
-    <input aria-label="TV placement height in centimetres" id="mountSlider" type="range" step="1"/>
+    <input id="mountSlider" type="range" step="1"/>
     <div class="study-head"><label for="eyeSlider">Selected eye height</label><strong id="eyeReading"></strong></div>
     <input id="eyeSlider" type="range" min="70" max="165" step="1"/>
     <small id="centreHint"></small>
@@ -275,7 +277,10 @@ export function viewingPanel({
     })
     if (moved) reset()
     else
-      fill('chairCaption', 'The other place must be free, with space to shift the loveseat 5 cm.')
+      fill(
+        'chairCaption',
+        'The other place must be free, with space to shift the loveseat ' + length(0.05) + '.',
+      )
   }
   $('openStudy').onclick = () => showTab('study')
   $('quickStudy').onclick = () => showTab('study')
@@ -316,7 +321,7 @@ export function viewingPanel({
     }
     const p = s.points[r.sofa],
       shift = Math.hypot(next.p.x - p.x, next.p.z - p.z),
-      dist = shift < 1 ? cm(shift) : m(shift)
+      dist = shift < 1 ? length(shift) : m(shift)
     const n = data.good
     act(() => {
       Object.assign(p, next.p)
@@ -339,11 +344,11 @@ export function viewingPanel({
   $('mountSlider').oninput = (e) =>
     change(() => {
       const s = state()
-      s[s.wall ? 'height' : 'base'] = +e.target.value / 100
+      s[s.wall ? 'height' : 'base'] = readSlider(e.target)
     })
   $('eyeSlider').oninput = (e) =>
     change(() => {
-      setEye(state(), +e.target.value / 100)
+      setEye(state(), readSlider(e.target))
     })
   $('eyeSlider').onchange = $('mountSlider').onchange = () => change(null)
   for (const b of panel.querySelectorAll('[data-mount]')) b.onclick = () => mount(b.dataset.mount)
@@ -382,8 +387,8 @@ export function viewingPanel({
     fill(
       'chairCaption',
       clear
-        ? 'Return viewer 8 to the rear chair and shift the loveseat 5 cm forward.'
-        : 'Move viewer 8 to the loveseat and shift it 5 cm back.',
+        ? 'Return viewer 8 to the rear chair and shift the loveseat ' + length(0.05) + ' forward.'
+        : 'Move viewer 8 to the loveseat and shift it ' + length(0.05) + ' back.',
     )
     fill('audienceSummary', good + ' of ' + rows.length + ' in range')
     fill(
@@ -478,11 +483,9 @@ export function viewingPanel({
       b.setAttribute('aria-pressed', String(!!+b.dataset.mount === s.wall))
     const [min, max] = limit(),
       hgt = s.wall ? s.height : s.base
-    Object.assign($('mountSlider'), { min, max, value: Math.round(100 * hgt) })
-    $('eyeSlider').value = Math.round(r.eye * 100)
-    fill('eyeReading', cm(r.eye))
+    fill('eyeReading', lengthSlider($('eyeSlider'), r.eye, length(r.eye)))
     fill('mountLabel', s.wall ? 'Centre above floor' : 'Console top')
-    fill('mountValue', heightText(hgt))
+    fill('mountValue', lengthSlider($('mountSlider'), hgt, heightText(hgt), min, max))
     const setHeight = s.wall ? h.centre : h.stand,
       can = setHeight >= min / 100 && setHeight <= max / 100
     $('applyGroup').disabled = !can
@@ -504,8 +507,8 @@ export function viewingPanel({
         ' · Current TV centre ' +
         heightText(s.centre) +
         '. Feet add ' +
-        (100 * spec.lift).toFixed(1) +
-        ' cm.' +
+        heightText(spec.lift) +
+        '.' +
         (can ? '' : ' Target is outside the adjustable range.'),
     )
     $('makerTip').innerHTML =
@@ -516,9 +519,7 @@ export function viewingPanel({
       ' ' +
       spec.model +
       ' ↗</a> · ' +
-      cm(spec.w) +
-      ' × ' +
-      cm(spec.h) +
+      units.dimensions(spec.w, spec.h) +
       ' excluding the feet. The <a target="_blank" rel="noreferrer" href="https://www.samsung.com/nz/tvs/tv-buying-guide/what-size-tv-should-i-get/">Samsung distance guide</a> uses 1.2 times the diagonal, about ' +
       m(s.size * 0.0254 * 1.2) +
       ' here.'

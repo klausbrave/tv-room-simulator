@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { units } from './units.js'
+import { bindUnitControls, lengthSlider, readSlider } from './unit-controls.js'
 import { finishesForRoom } from './surfaces.js'
 import { installGlass } from './glass-blocks.js'
 import { bindSun } from './sun-panel.js'
@@ -25,6 +27,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import '@fontsource-variable/manrope/wght.css'
 import {
   createIcons,
+  Ruler,
+  ChevronDown,
   Box,
   Scan,
   Sofa,
@@ -72,6 +76,8 @@ import { viewingPanel, drawViews } from './sight-panel.js'
 import { player } from './player.js'
 createIcons({
   icons: {
+    Ruler,
+    ChevronDown,
     Users,
     Box,
     Scan,
@@ -119,9 +125,8 @@ const kit = { specs: Object.fromEntries(sizes.map((n) => [n, panel(n)])) }
 const $ = (id) => document.getElementById(id),
   all = (q) => [...document.querySelectorAll(q)]
 const V = (p, h) => new T.Vector3(p[0], h, p[1]),
-  cm = (n) => Math.round(100 * n),
   round = (x) => Math.round(x * 10000) / 10000
-const meter = (n) => n.toFixed(2) + ' m',
+const distanceText = (n) => units.distance(n),
   angle = (n) => n.toFixed(1) + '°',
   signed = (n) => (n > 0 ? '+' : '') + angle(n)
 const names = {
@@ -781,15 +786,21 @@ export async function start() {
   const peopleModels = viewerModels(scene)
   const sound = soundScene(scene, W, D),
     playing = player(sets, schedule)
+  function heightLimits() {
+    if (!s.wall) return [32, 86]
+    const half = spec().h / 2
+    return [
+      Math.max(55, Math.ceil(half * 100) + 2),
+      Math.min(230, Math.floor((H - half - 0.02) * 100)),
+    ]
+  }
   function align(wallChange = false) {
     const t = tv(),
       sp = spec()
-    if (s.wall)
-      s.height = clamp(
-        s.height,
-        Math.max(0.55, Math.ceil(sp.h * 50) / 100 + 0.02),
-        Math.min(2.3, Math.floor((H - sp.h / 2 - 0.02) * 100) / 100),
-      )
+    if (s.wall) {
+      const [low, high] = heightLimits()
+      s.height = clamp(s.height, low / 100, high / 100)
+    }
     s.centre = s.wall ? s.height : s.base + sp.lift + sp.h / 2
     s.offset = seatOffset(P(s.sofa), s.seat)
     Object.assign(t, {
@@ -1304,12 +1315,12 @@ export async function start() {
         text(xy([W - 0.65, D + 0.19]), 'Deck', ink, 11, false)
         text(xy([-0.23, D - 0.5]), 'Hall', ink, 10, false)
       }
-      text(xy([W / 2, -0.19]), meter(W), ink, 11, false)
-      text(xy([W + 0.24, D * 0.31]), meter(D), ink, 10, false)
+      text(xy([W / 2, -0.19]), distanceText(W), ink, 11, false)
+      text(xy([W + 0.24, D * 0.31]), distanceText(D), ink, 10, false)
     }
     if (flat && atBookcaseWall()) {
       line(xy([wallStart, D]), xy([wallEnd, D]), fitsWall() ? green : amber, 7)
-      text(xy([wallMid, D + 0.19]), cm(wallWidth) + ' cm', fitsWall() ? green : amber, 11)
+      text(xy([wallMid, D + 0.19]), units.length(wallWidth), fitsWall() ? green : amber, 11)
     }
     if (tab === 'vastu') {
       const point = (a, r) => add(mid, [Math.sin(a * rad), -Math.cos(a * rad)], r)
@@ -1364,7 +1375,7 @@ export async function start() {
       line(eye, xy(add(m.eye, vec(p.a), 0.45), s.eye), amber, 2)
       dotAt(a, color, 3)
       dotAt(eye, color)
-      text([(a[0] + eye[0]) / 2, (a[1] + eye[1]) / 2], meter(m.dist), color, 12)
+      text([(a[0] + eye[0]) / 2, (a[1] + eye[1]) / 2], distanceText(m.dist), color, 12)
     }
     if (!grip.hidden) {
       // Extend a stem from the front edge, keeping the grip a usable size at any zoom.
@@ -1475,9 +1486,7 @@ export async function start() {
       if (s.wall && a === 'tv') {
         const [lo, hi] = solids[s.side]
         if (hi - lo < u.w && (!demo || s.side !== 'front'))
-          issues.push(
-            'Panel exceeds the solid wall section by ' + Math.ceil((u.w - hi + lo) * 1000) + ' mm',
-          )
+          issues.push('Panel exceeds the solid wall section by ' + units.space(u.w - hi + lo))
         if (demo) {
           if (['autumn', 'canvas', 'runner-art', 'landscape'].some(artInWay))
             issues.push(
@@ -1542,15 +1551,15 @@ export async function start() {
       const gap = wallWidth - sp.w
       const curtain = P('curtain-front')
       fit.classList.toggle('tight', !fitsWall())
-      fit.querySelector('b').textContent = 'Bookcase wall · about ' + cm(wallWidth) + ' cm'
+      fit.querySelector('b').textContent = 'Bookcase wall · about ' + units.length(wallWidth)
       fit.querySelector('div').textContent =
         s.size +
         '″ ' +
         (gap < 0
-          ? 'is about ' + Math.round(-gap * 1000) + ' mm wider than the modelled wall.'
-          : 'leaves ' + (gap * 50).toFixed(1) + ' cm per side if centred.') +
+          ? 'is about ' + units.space(-gap) + ' wider than the modelled wall.'
+          : 'leaves ' + units.length(gap / 2, 1) + ' per side if centred.') +
         (!s.wall && s.cabinet > wallWidth
-          ? ' Console is ' + cm(s.cabinet - wallWidth) + ' cm too wide.'
+          ? ' Console is ' + units.space(s.cabinet - wallWidth) + ' too wide.'
           : '')
       fit.querySelector('span').textContent =
         (curtain.x > wallEnd + 0.27 ? 'Curtain shown at the far end. ' : '') +
@@ -1558,7 +1567,7 @@ export async function start() {
     }
     $('issue').textContent = issues.join(' · ')
     $('readings').innerHTML = [
-      [mode === 'walk' ? 'Seat to TV' : 'Eye to TV', meter(m.dist)],
+      [mode === 'walk' ? 'Seat to TV' : 'Eye to TV', distanceText(m.dist)],
       ['Screen angle', m.behind ? '—' : angle(m.fov)],
       ['Off-axis', angle(m.off), m.off > 35],
       ['Head turn', angle(m.turn), m.turn > 35],
@@ -1575,27 +1584,23 @@ export async function start() {
       : '16∶9 estimate'
     if (sp.link) $('spec').href = sp.link
     else $('spec').removeAttribute('href')
-    $('physical').textContent = (sp.w * 100).toFixed(1) + ' × ' + (sp.h * 100).toFixed(1) + ' cm'
+    $('physical').textContent = units.dimensions(sp.w, sp.h)
     $('hardware').innerHTML = !sp.link
       ? 'Approximate dimensions with a small bezel. Check the foot, VESA pattern and cabinet size for your model.'
       : sp.model +
         ' · ' +
-        (sp.w * 100).toFixed(1) +
-        ' × ' +
-        (sp.h * 100).toFixed(1) +
-        ' cm panel<br>' +
+        units.dimensions(sp.w, sp.h) +
+        ' panel<br>' +
         (s.wall
-          ? 'VESA ' + sp.vesa + ' mm · assumed 8 cm to face'
-          : cm(s.cabinet) +
-            ' × 42 cm oak console · ' +
-            sp.weight +
-            ' kg TV<br>' +
-            (sp.footWidth * 100).toFixed(1) +
-            ' × ' +
-            (sp.footDepth * 100).toFixed(1) +
-            ' cm base · ' +
-            (sp.lift * 100).toFixed(1) +
-            ' cm lift')
+          ? 'VESA ' + sp.vesa + ' mm · assumed ' + units.length(0.08) + ' to face'
+          : units.dimensions(s.cabinet, 0.42) +
+            ' oak console · ' +
+            units.weight(sp.weight) +
+            ' TV<br>' +
+            units.dimensions(sp.footWidth, sp.footDepth) +
+            ' base · ' +
+            units.length(sp.lift, 1) +
+            ' lift')
     movementHint()
     const y = (h) => 92 - h * 33
     const b = s.centre - sp.h / 2,
@@ -1624,21 +1629,21 @@ export async function start() {
       '">Eye</text><text x="216" y="' +
       (y(h) - 4) +
       '">' +
-      cm(h) +
-      ' cm</text><text x="219" y="' +
+      units.length(h) +
+      '</text><text x="219" y="' +
       (y(s.centre) + 4) +
       '" font-weight="700">' +
-      cm(s.centre) +
-      ' cm</text><text x="216" y="' +
+      units.length(s.centre) +
+      '</text><text x="216" y="' +
       (y(b) + 12) +
       '">' +
-      cm(b) +
-      ' cm</text><text x="9" y="108">Top ' +
+      units.length(b) +
+      '</text><text x="9" y="108">Top ' +
       signed(m.top) +
       ' · bottom ' +
       signed(m.bottom) +
       ' · floor ' +
-      meter(m.flat) +
+      distanceText(m.flat) +
       '</text></svg>'
     $('comparison').innerHTML =
       '<table><tr><th>Panel</th><th>Angle here</th><th>30°</th><th>40°</th></tr>' +
@@ -1655,16 +1660,18 @@ export async function start() {
             field +
             '</td>' +
             [30, 40]
-              .map((a) => '<td>' + meter(spec.active / (2 * Math.tan((a * rad) / 2))) + '</td>')
+              .map(
+                (a) => '<td>' + distanceText(spec.active / (2 * Math.tan((a * rad) / 2))) + '</td>',
+              )
               .join('') +
             '</tr>'
           )
         })
         .join('') +
       '</table><p>30° and 40° show example straight-on viewing distances. The orange flags draw attention to turns or offsets over 35° and vertical angles over 15°. Adjust to taste.</p><p>Perpendicular distance ' +
-      meter(m.perp) +
+      distanceText(m.perp) +
       ' · sideways offset ' +
-      meter(Math.abs(m.shift)) +
+      distanceText(Math.abs(m.shift)) +
       '</p>'
     if (tab === 'feng') {
       routes = paths(W, D, visible.filter((k) => !(k === 'tv' && s.wall)).map(P), s.aisle / 2)
@@ -1719,7 +1726,9 @@ export async function start() {
               (i ? 'Deck' : 'Hall') + ' · ' + (r.length ? 'path found' : 'try moving furniture'),
           )
           .join('<br>') +
-        '</p><p>Approximate floor clearance on an 8 cm grid, assuming open doors. For arrangement only.</p><a href="https://www.anjiecho.com/holistic-spaces-blog/2016/6/feng-shui-for-beginners" target="_blank" rel="noreferrer">Feng shui background ↗</a>'
+        '</p><p>Approximate floor clearance on a grid of ' +
+        units.length(0.08) +
+        ', assuming open doors. For arrangement only.</p><a href="https://www.anjiecho.com/holistic-spaces-blog/2016/6/feng-shui-for-beginners" target="_blank" rel="noreferrer">Feng shui background ↗</a>'
     } else if (tab === 'vastu') {
       const where = (q) => compass(mid, q, s.north)
       $('advice').innerHTML =
@@ -1797,19 +1806,19 @@ export async function start() {
     $('look').hidden = $('versus').hidden = mode !== 'seat'
     $('versus').setAttribute('aria-pressed', String(versus))
     $('look').textContent = straight ? 'Look at TV' : 'Look straight'
-    $('height2').min = s.wall ? Math.max(55, Math.ceil(spec().h * 50) + 2) : 32
-    $('height2').max = s.wall ? Math.min(230, Math.floor((H - spec().h / 2 - 0.02) * 100)) : 86
     $('labelHeight').textContent = s.wall ? 'Screen centre' : 'Console height'
-    for (const [id, v, suffix, out] of [
-      ['eye', cm(s.eye), ' cm'],
-      ['north', s.north, '°'],
-      ['aisle', cm(s.aisle), ' cm'],
-      ['height2', cm(s.wall ? s.height : s.base), ' cm', 'heightVal'],
-      ['yaw', Math.round(norm(-o.a)) % 360, '°'],
-    ]) {
-      if (id !== 'yaw' || !yawEditing) $(id).value = v
-      $(out || id + 'Val').textContent = v + suffix
-    }
+    const height = s.wall ? s.height : s.base
+    $('heightVal').textContent = lengthSlider(
+      $('height2'),
+      height,
+      units.length(height, 1),
+      ...heightLimits(),
+    )
+    $('eyeVal').textContent = lengthSlider($('eye'), s.eye, units.length(s.eye))
+    $('aisleVal').textContent = lengthSlider($('aisle'), s.aisle, units.length(s.aisle))
+    $('north').value = s.north
+    $('northVal').textContent = s.north + '°'
+    if (!yawEditing) $('yaw').value = Math.round(norm(-o.a)) % 360
     for (const slider of all('input[type="range"]'))
       slider.style.setProperty(
         '--pct',
@@ -1830,7 +1839,7 @@ export async function start() {
       ['xx', o.x],
       ['zz', o.z],
     ])
-      if (document.activeElement !== $(id)) $(id).value = cm(v)
+      if (document.activeElement !== $(id)) $(id).value = units.shortNumber(v, 1)
     $('undo').disabled = !undo.length
     $('redo').disabled = !redo.length
     for (const b of all('[data-vis]')) {
@@ -2128,13 +2137,7 @@ export async function start() {
     resizeTV: changeSize,
     sizes,
     mount: (wall) => document.querySelector('[data-wall="' + wall + '"]').click(),
-    limit: () =>
-      s.wall
-        ? [
-            Math.max(55, Math.ceil(spec().h * 50) + 2),
-            Math.min(230, Math.floor((H - spec().h / 2) * 100)),
-          ]
-        : [32, 86],
+    limit: heightLimits,
     change(fn) {
       if (fn) {
         editStart ??= clone(s)
@@ -2150,7 +2153,11 @@ export async function start() {
     D,
   })
   const refreshSound = bindSound({ dims, state: () => s, act })
-  const openPlan = bindPlan({ dims, room, state: () => s })
+  const { open: openPlan, refreshUnits: planUnits } = bindPlan({
+    dims,
+    room,
+    state: () => s,
+  })
   // The north reference is a standing view from the hall side toward
   // the pump and corner glazing. In a custom plan turn in place instead.
   function faceNorth() {
@@ -2207,7 +2214,7 @@ export async function start() {
       })
     },
   })
-  const openOptions = bindOptions({
+  const { open: openOptions, refreshUnits: optionUnits } = bindOptions({
     dims,
     room,
     state: () => s,
@@ -2303,7 +2310,7 @@ export async function start() {
   for (const id of ['gap', 'forward']) {
     $(id).oninput = () => {
       editStart ??= clone(s)
-      s[id] = +$(id).value / 100
+      s[id] = readSlider($(id))
       positionPair(s, W, D)
       sync()
     }
@@ -2442,7 +2449,14 @@ export async function start() {
   }
   for (const id of ['xx', 'zz']) {
     $(id).onchange = () => {
-      if ($(id).value !== '') act(() => move(+$('xx').value / 100, +$('zz').value / 100))
+      const field = $(id)
+      if (Number.isFinite(field.valueAsNumber))
+        act(() => {
+          const point = P(s.selected)
+          const value = units.fromShort(field.valueAsNumber)
+          // Preserve the full precision of the unedited axis.
+          move(id === 'xx' ? value : point.x, id === 'zz' ? value : point.z)
+        })
       $(id).blur()
       updateFields()
     }
@@ -2481,22 +2495,22 @@ export async function start() {
     confirmTurn()
   }
   for (const [id, fn] of Object.entries({
-    eye: (n) => setEye(s, n / 100),
-    personEye: (n) => setEye(s, n / 100),
+    eye: (n) => setEye(s, n),
+    personEye: (n) => setEye(s, n),
     personHeight: (n) => {
       const v = occupant(s)
       if (v) {
-        v.height = n
+        v.height = Math.round(n * 1e6) / 1e4
         delete v.eye
       }
     },
     north: (n) => (s.north = n),
-    aisle: (n) => (s.aisle = n / 100),
-    height2: (n) => (s[s.wall ? 'height' : 'base'] = n / 100),
+    aisle: (n) => (s.aisle = n),
+    height2: (n) => (s[s.wall ? 'height' : 'base'] = n),
   })) {
     $(id).oninput = () => {
       editStart ??= clone(s)
-      fn(+$(id).value)
+      fn(id === 'north' ? +$(id).value : readSlider($(id)))
       sync()
     }
     $(id).onchange = () => {
@@ -2600,7 +2614,7 @@ export async function start() {
       sync()
       return
     }
-    const shift = e.shiftKey ? 0.1 : 0.01
+    const shift = mode === 'walk' ? (e.shiftKey ? 0.1 : 0.01) : units.nudge(e.shiftKey)
     const q = {
       ArrowLeft: [-shift, 0],
       ArrowRight: [shift, 0],
@@ -2893,7 +2907,7 @@ export async function start() {
             '″ ' +
             (v.wall ? 'wall' : 'console') +
             ' · ' +
-            meter(sight(v, v.points[v.sofa], v.points.tv, device(v, kit.specs)).dist)
+            distanceText(sight(v, v.points[v.sofa], v.points.tv, device(v, kit.specs)).dist)
           : 'Empty')
       row.appendChild(desc)
       for (const kind of ['Save', 'Load']) {
@@ -2946,6 +2960,14 @@ export async function start() {
   }
   new ResizeObserver(resize).observe(area)
 
+  bindUnitControls(() => {
+    planUnits()
+    optionUnits()
+    sound.sync(s, metrics)
+    report()
+    schedule()
+  })
+  optionUnits()
   const initial = query.get('view')
   if (demo && ['feng', 'vastu'].includes(initial)) {
     tab = initial

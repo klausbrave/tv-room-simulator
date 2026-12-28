@@ -4,12 +4,12 @@ import { cols, gridRows, grades } from './sightlines.js'
 import { local, norm, span } from './study.mjs'
 import { bearingText } from './solar.js'
 import { coveringsFor, daylightOpenings, glazed as glass } from './window-light.js'
+import { units } from './units.js'
 import './comparison.css'
 
 const money = (n) => 'NZ$' + n.toLocaleString('en-NZ')
 const pct = (n) => Math.round((n * 100) / (cols * gridRows)) + '%'
 const deg = (n) => n.toFixed(1) + '°'
-const cm = (n) => Math.round(n * 100) + ' cm'
 const link = (url, title) => `<a href="${url}" rel="noreferrer" target="_blank">${title} ↗</a>`
 const name = (tv) => `${tv.brand || 'Samsung'} ${tv.series} ${tv.diagonal}″`
 const lightName = { night: 'Night', day: 'Daylight', sun: 'Direct sun' }
@@ -292,8 +292,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
      <div class="tvStats">${plan(item, dims, seat)}
       <div><strong>${a.good} / ${a.rows.length}</strong> in range<p>${l.exposed} with window paths</p>
        ${light.mode === 'sun' ? `<p>${pct(l.sun.length)} sunlit · ${l.glints} glint${l.glints === 1 ? '' : 's'}</p>` : ''}
-       <p>Centre ${cm(s.centre)}</p></div></div>
-      ${r ? `<b>${r.m.dist.toFixed(2)} m · ${r.m.behind ? 'Behind TV' : deg(r.m.fov) + ' field'}</b><p>${deg(r.m.off)} off-axis · ${deg(r.m.turn)} turn</p>` : ''}
+       <p>Centre ${units.length(s.centre)}</p></div></div>
+      ${r ? `<b>${units.distance(r.m.dist)} · ${r.m.behind ? 'Behind TV' : deg(r.m.fov) + ' field'}</b><p>${deg(r.m.off)} off-axis · ${deg(r.m.turn)} turn</p>` : ''}
       ${issue ? `<p class="tvWarn">${issue}</p>` : ''}</div>`
     })
     $('tvMaps').innerHTML = pair((k) => screenNote(results[k], seat, dims))
@@ -369,7 +369,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     <h3>${wide} seats beyond 35°</h3><p>${p.sides || 'No side-view test data.'}</p>
     ${p.panelFinish ? `<h3>Panel tested overseas · 65″</h3><p>${p.panelFinish}<br>${link(p.angleUrl, p.loss45 + '% brightness loss at 45°')}</p><p>${sideView}</p>` : ''}
     <h3>10% patch · nits</h3><p>${lab ? 'SDR ' + lab[0] + ' · HDR ' + lab[1] : 'No matching lab figures'}</p>
-    <h3>Physical fit</h3><p>${(p.w * 100).toFixed(1)} × ${(p.h * 100).toFixed(1)} cm<br>Base ${(p.footWidth * 100).toFixed(1)} × ${(p.footDepth * 100).toFixed(1)} cm</p>
+    <h3>Physical fit</h3><p>${units.dimensions(p.w, p.h)}<br>Base ${units.dimensions(p.footWidth, p.footDepth)}</p>
     ${link(p.link, 'Specifications')}${p.test ? ' · ' + link(p.test, p.diagonal === 77 ? 'C6H reference' : 'Lab review') : ''}${p.shop ? ' · ' + link(p.shop, 'NZ listing') : ''}
     </div>`
       }) +

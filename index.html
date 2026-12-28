@@ -38,6 +38,17 @@
         <button id="save" title="Save or open a layout">
           <i data-lucide="folder-open"></i><span>Layouts</span>
         </button>
+        <label class="unitChoice" title="Measurement units. TV sizes stay in inches.">
+          <i data-lucide="ruler"></i>
+          <span id="unitLabel" aria-hidden="true">Metric</span>
+          <span id="unitSymbol" aria-hidden="true">m/cm</span>
+          <i data-lucide="chevron-down"></i>
+          <select id="units" aria-label="Measurement units" aria-describedby="unitInfo" disabled>
+            <option value="metric">Metric (m, cm)</option>
+            <option value="imperial">Feet &amp; inches (ft, in)</option>
+          </select>
+          <span id="unitInfo" hidden>TV screen sizes always use inches.</span>
+        </label>
         <a
           id="repo"
           aria-label="GitHub repository"
@@ -337,7 +348,7 @@
             <div id="arrival"></div>
             <p id="balance"></p>
             <small
-              >Illustration at slow speed. Times assume 343 m/s and four flat, reflective walls.
+              >Illustration at slow speed. Times assume <span id="soundSpeed">343 m/s</span> and four flat, reflective walls.
               Doorways, surfaces, furniture, speaker direction and bass response are excluded. This is a
               silent visual guide.</small
             >
@@ -431,7 +442,8 @@
                     min="50"
                     max="350"
                     id="pieceWidth"
-                    aria-label="Furniture width in centimetres"
+                    inputmode="decimal"
+                    aria-label="Furniture width"
                 /></label>
                 <label
                   >Depth<input
@@ -439,7 +451,8 @@
                     min="45"
                     max="160"
                     id="pieceDepth"
-                    aria-label="Furniture depth in centimetres"
+                    inputmode="decimal"
+                    aria-label="Furniture depth"
                 /></label>
                 <label
                   >Height<input
@@ -447,7 +460,8 @@
                     min="65"
                     max="165"
                     id="pieceHeight"
-                    aria-label="Furniture height in centimetres"
+                    inputmode="decimal"
+                    aria-label="Furniture height"
                 /></label>
                 <label
                   >Seat<input
@@ -455,10 +469,11 @@
                     min="30"
                     max="65"
                     id="pieceCushion"
-                    aria-label="Seat height in centimetres"
+                    inputmode="decimal"
+                    aria-label="Seat height"
                 /></label>
               </div>
-              <small>Estimates in cm. Enter the outside dimensions and floor-to-cushion height.</small>
+              <small>Enter the outside dimensions and floor-to-cushion height in <span data-short-unit>cm</span>.</small>
             </div>
             <div class="row" id="seatActions">
               <button class="primary" id="sitHere">Seat someone</button
@@ -470,9 +485,9 @@
                 ><button id="snap" aria-pressed="true">Wall snap</button>
               </div>
               <div class="row" id="xy">
-                <label>X <input id="xx" type="number" step="1" aria-label="Across centimetres" /></label
-                ><label>Z <input id="zz" type="number" step="1" aria-label="Down centimetres" /></label
-                >cm
+                <label>X <input id="xx" type="number" inputmode="decimal" step="1" aria-label="Across" /></label>
+                <label>Z <input id="zz" type="number" inputmode="decimal" step="1" aria-label="Down" /></label>
+                <span data-short-unit>cm</span>
               </div>
               <div class="slider" id="rotation">
                 <label for="yaw">Rotation</label><output id="yawVal"></output
@@ -487,10 +502,8 @@
                 >Drag the round handle to rotate or tap for 90°. Wall snap aligns within 6°. Hold Shift
                 to rotate freely or use Align for an exact wall angle.</small
               >
-              <small
-                >Position is measured from the top left of the 2D plan. Use arrow keys to move 1 cm or
-                Shift for 10 cm.</small
-              >
+              <small>Position is measured from the top left of the 2D plan.
+                <span id="nudgeHelp">Use arrow keys to move 1 cm or Shift for 10 cm.</span></small>
             </div>
           </section>
           <details>
@@ -543,8 +556,8 @@
             up.
           </p>
           <p>
-            The assumed eye point is 9 cm behind the sofa centre line. The field of view uses estimated
-            active width, 12 mm less than the set width. Height uses the casing edges. Furniture and
+            The assumed eye point is <span id="eyeInset">9 cm</span> behind the sofa centre line. The field of view uses estimated
+            active width, <span id="bezelWidth">1.2 cm</span> less than the set width. Height uses the casing edges. Furniture and
             openings are approximate.
           </p>
           <p>

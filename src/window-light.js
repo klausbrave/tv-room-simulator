@@ -79,8 +79,11 @@ export function daylightOpenings({ openings }, coverings) {
 }
 
 export function openingLength(o, c) {
+  return Math.round(openingMetres(o, c) * 100)
+}
+export function openingMetres(o, c) {
   const roller = c.kind === 'roller'
-  return Math.round(c.open * (roller ? o.top - (o.bottom ?? 0) : o.far - o.near))
+  return (c.open * (roller ? o.top - (o.bottom ?? 0) : o.far - o.near)) / 100
 }
 
 // Bearings are clockwise on the plan, +X to the right, -Z to the top.

@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { local, rad, clamp } from './study.mjs'
 import { arrivals, stereo } from './geometry.js'
+import { units } from './units.js'
+import { lengthSlider } from './unit-controls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 const $ = (id) => document.getElementById(id)
 export const speakers = ['speakerL', 'speakerR']
@@ -112,10 +114,8 @@ export function soundScene(scene, W, D) {
     $('pairOptions').hidden = s.audio !== 'pair'
     $('waves').checked = s.waves
     $('reflections').checked = s.reflect
-    $('gap').value = Math.round(s.gap * 100)
-    $('gapVal').textContent = s.gap.toFixed(2) + ' m'
-    $('forward').value = Math.round(s.forward * 100)
-    $('forwardVal').textContent = Math.round(s.forward * 100) + ' cm'
+    $('gapVal').textContent = lengthSlider($('gap'), s.gap, units.distance(s.gap))
+    $('forwardVal').textContent = lengthSlider($('forward'), s.forward, units.length(s.forward))
     if (!active) return
     clear()
     const src =

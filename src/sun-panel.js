@@ -17,11 +17,12 @@ import {
   coveringsFor,
   coveringTypes,
   daylightOpenings,
-  openingLength,
+  openingMetres,
   wallBearing,
 } from './window-light.js'
 import { cols, gridRows } from './sightlines.js'
 import './sun.css'
+import { units } from './units.js'
 
 const cities = [
   ['Auckland', -36.85, 174.76, 'Pacific/Auckland'],
@@ -305,7 +306,7 @@ export function bindSun({
       const roller = c.kind === 'roller'
       const label = roller ? 'Blind' : c.kind === 'pair' ? 'Curtains' : 'Curtain'
       const value = c.open + '% open'
-      const length = openingLength(o, c) + (roller ? ' cm above sill' : ' cm wide')
+      const length = units.length(openingMetres(o, c)) + (roller ? ' above sill' : ' wide')
       b.dataset.kind = c.kind
       b.style.setProperty('--clear', c.open + '%')
       b.setAttribute('aria-pressed', !c.open)

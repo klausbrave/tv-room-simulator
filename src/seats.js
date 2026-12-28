@@ -170,7 +170,7 @@ export function restoreSeating(target, saved, original, W, D) {
       profile: v.profile,
       sofa: v.sofa,
       seat: v.seat,
-      height: clamp(Math.round(v.height), 100, 210),
+      height: clamp(v.height, 100, 210),
       eye: Number.isFinite(v.eye) ? clamp(v.eye, 0.7, 1.65) : undefined,
     })
   }

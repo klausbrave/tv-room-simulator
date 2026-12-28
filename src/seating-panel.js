@@ -14,11 +14,20 @@ import {
   seatedEye,
 } from './seats.js'
 import { clamp, constrain, sight } from './study.mjs'
+import { units } from './units.js'
+import { lengthSlider } from './unit-controls.js'
 const $ = (id) => document.getElementById(id)
 const all = (selector) => [...document.querySelectorAll(selector)]
 const dims = { pieceWidth: 'w', pieceDepth: 'd', pieceHeight: 'h', pieceCushion: 'cushion' }
 
 export function bindSeating({ state, act, chairIds, label, view, tab, focus, screen, W, D }) {
+  const limits = (p, key) =>
+    ({
+      w: [0.5, Math.min(3.5, W, D)],
+      d: [0.45, Math.min(1.6, W, D)],
+      h: [Math.max(0.65, p.cushion + 0.2), 1.65],
+      cushion: [0.3, Math.min(0.65, p.h - 0.2)],
+    })[key]
   const current = () => occupant(state())
   const sit = (s, id, slot) => {
     useSeat(s, id, slot)
@@ -77,20 +86,19 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     const input = $(id)
     input.onchange = () => {
       if (!input.value) {
-        input.value = Math.round(state().points[state().selected][name] * 100)
+        input.value = units.shortNumber(state().points[state().selected][name], 1)
         return
       }
       act(() => {
         const s = state(),
           p = s.points[s.selected]
         if (!p.kind && !p.editable) return
-        const cm = clamp(Math.round(+input.value), +input.min, +input.max)
-        p[name] = cm / 100
+        p[name] = clamp(units.fromShort(input.valueAsNumber), ...limits(p, name))
         if (name === 'cushion') {
           for (const v of s.people) if (v.sofa === s.selected) delete v.eye
         }
         constrain(p, W, D)
-        input.value = cm
+        input.value = units.shortNumber(p[name], 1)
       })
     }
   }
@@ -118,11 +126,10 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     if (o.kind || o.editable)
       for (const [id, name] of Object.entries(dims)) {
         const input = $(id)
-        if (name === 'w' || name === 'd')
-          input.max = Math.floor(Math.min(name === 'w' ? 3.5 : 1.6, W, D) * 100)
-        if (name === 'h') input.min = Math.max(65, Math.ceil(o.cushion * 100) + 20)
-        if (name === 'cushion') input.max = Math.min(65, Math.floor(o.h * 100) - 20)
-        if (document.activeElement !== input) input.value = Math.round(o[name] * 100)
+        const [min, max] = limits(o, name)
+        input.min = units.shortNumber(min, 1)
+        input.max = units.shortNumber(max, 1)
+        if (document.activeElement !== input) input.value = units.shortNumber(o[name], 1)
       }
     const single = seatCount(s.points[s.sofa]) === 1
     $('places').hidden = $('seating').querySelector('.seg').hidden = single
@@ -157,10 +164,13 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
       const name = profiles[viewer.profile].name
       $('who').textContent = name
       $('seePerson').textContent = 'See ' + name + '’s view'
-      $('personHeight').value = viewer.height
-      $('personEye').value = Math.round(s.eye * 100)
-      $('personEyeVal').textContent = Math.round(s.eye * 100) + ' cm'
-      $('personHeightVal').textContent = viewer.height + ' cm'
+      const height = viewer.height / 100
+      $('personEyeVal').textContent = lengthSlider($('personEye'), s.eye, units.length(s.eye))
+      $('personHeightVal').textContent = lengthSlider(
+        $('personHeight'),
+        height,
+        units.stature(height),
+      )
       $('eyeNote').textContent =
         viewer.eye != null
           ? 'Custom eye height. Change standing height to estimate again.'

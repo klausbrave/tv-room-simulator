@@ -92,9 +92,36 @@
 }
 #planTop {
   display: grid;
-  grid-template-columns: 1fr 1.5fr;
+  grid-template-columns: minmax(195px, 1fr) minmax(0, 1.5fr);
   gap: 14px;
   align-items: center;
+}
+[data-units='imperial'] #planTop {
+  grid-template-columns: 1fr 1fr;
+}
+.planPreferences {
+  padding-bottom: 13px;
+  flex-wrap: wrap;
+  font-weight: 700;
+}
+.planPreferences span {
+  color: #4a5874;
+  font-size: 12px;
+  font-weight: 500;
+}
+#planEditor #planUnits {
+  width: auto;
+  flex: 0 1 auto;
+  margin: 0;
+}
+.planSize {
+  padding: 0 8px 10px;
+  text-align: center;
+  color: #344259;
+  line-height: 1.4;
+  font-weight: 700;
+  font-size: 12px;
+  text-wrap: balance;
 }
 #planGrid {
   background: #edf2f9;
@@ -111,7 +138,7 @@
   display: grid;
   gap: 9px;
 }
-.planDims label {
+.lengthField {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -119,6 +146,26 @@
   font-size: 12px;
   font-weight: 700;
   min-width: 0;
+}
+.fieldValues {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+.fieldValues label {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.fieldValues span {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #4a5874;
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 500;
 }
 #planEditor input,
 #planEditor select {
@@ -133,6 +180,19 @@
   max-width: 100%;
   min-width: 0;
   width: 100px;
+}
+#planEditor .fieldValues input {
+  appearance: textfield;
+  padding-right: 22px;
+  display: block;
+}
+#planEditor .fieldValues input::-webkit-inner-spin-button,
+#planEditor .fieldValues input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+[data-units='imperial'] #planTop .fieldValues input {
+  width: 84px;
 }
 #planEditor select {
   flex: 1 1 auto;
@@ -156,14 +216,15 @@
   grid-template-columns: repeat(4, 1fr);
   margin-top: 7px;
 }
-#planOpenings .planDims label {
-  display: block;
-  font-size: 12px;
+[data-units='imperial'] #planOpenings .planDims {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#planOpenings .planDims input {
-  display: block;
+#planOpenings .lengthField {
+  display: grid;
+  gap: 4px;
+}
+#planOpenings .fieldValues input {
   width: 100%;
-  margin-top: 4px;
 }
 #planOpenings b {
   color: #196595;
@@ -204,9 +265,18 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     margin: 9px 0;
   }
-  #planTop label {
+  #planTop .lengthField {
     display: grid;
     gap: 3px;
+  }
+  #planOpenings .planDims {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-units='imperial'] #planTop .planDims {
+    grid-template-columns: 1fr;
+  }
+  [data-units='imperial'] #planTop .lengthField {
+    display: flex;
   }
   #planGrid svg {
     max-height: 150px;
@@ -214,14 +284,26 @@
   #planOpenings .planDims {
     gap: 4px;
   }
-  #planOpenings .planDims label {
-    font-size: 10px;
-  }
   #planEditor input {
     font-size: 16px;
     padding: 4px;
   }
   #planEditor p {
     font-size: 12px;
+  }
+}
+@media (max-width: 405px) {
+  [data-units='imperial'] #planOpenings .planDims {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  [data-units='imperial'] #planOpenings .lengthField {
+    display: flex;
+  }
+  [data-units='imperial'] #planOpenings .fieldValues input {
+    max-width: 84px;
+  }
+  #planOpenings .fieldName {
+    flex-shrink: 0;
   }
 }
