@@ -112,6 +112,7 @@ export function bindSun({
   faceNorth,
   editCoverings,
   startAtNoon,
+  initialTime,
 }) {
   const root = $('solarPanel')
   const options = [...cities]
@@ -148,10 +149,15 @@ export function bindSun({
     )
     .join('')
   root.innerHTML = `
- <div class="row"><h2>Sun path</h2><button id="sunPower" aria-pressed="true">Light on</button></div>
+ <div class="row"><h2>Sun path</h2>
+ <button id="sunPower" type="button" aria-pressed="true" aria-label="Room lights">
+ <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 16c0-2.8-4-3-4-8a7 7 0 0 1 14 0c0 5-4 5.2-4 8ZM9.5 19h5M11 22h2"/></svg>
+ Room lights <b id="lightState" aria-hidden="true">On</b></button></div>
+ <button id="useLocalSun" class="wide" hidden>Studio lighting · Restore sun path</button>
  <div id="sunArc" tabindex="0" aria-label="Time of day" role="slider" aria-valuemin="0" aria-valuemax="1439"></div>
  <div class="sunTime"><button id="sunPlay">▶ Day</button><input type="time" id="sunHour" aria-label="Local time"><button id="sunNow">Now</button></div>
  <div class="sunHeading"><div id="sunReadout"></div><button id="faceNorth">Face north</button></div>
+ <div data-brightness="sunBrightness"></div>
  <div id="sunGlass"><div class="row"><h2>Blinds &amp; curtains</h2><button id="sunOpen">Open all</button><button id="sunAll">Close all</button></div>
  <small>Drag fabric in the room or use the sliders.</small>
  <div id="sunWindows">${controls}</div>
@@ -176,7 +182,10 @@ export function bindSun({
  <button class="wide" id="comparePlacement">Compare walls &amp; seating →</button>
  <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
  <small>Amber shows sun on the screen, blue a possible window reflection, green both and red a blocked view. A white dot marks a possible sun glint. The moon symbol means night.</small>
- <details><summary>How daylight works</summary><p>SunCalc uses the selected date, location and time zone. The arc is a timeline, with sunrise on the left and sunset on the right. Drag beyond them for night. The compass shows the direction of sunlight relative to the floor plan.</p>
+ <details><summary>How lighting works</summary>
+ <p>Room lights switch the fittings together. TV brightness changes the picture and the light it casts, leaving reflections on the glass. The percentage is an illustrative setting. Actual output varies by TV.</p>
+ <p>SunCalc uses the selected date, location and time zone. The arc is a timeline, with sunrise on the left and sunset on the right. Drag beyond them for night. The compass shows the direction of sunlight relative to the floor plan.</p>
+ <button type="button" id="studioPreview">Preview studio lighting</button>
  <p>Blinds roll down from the top. Curtain sides are named as you look outside. Sliders measure the gap above the sill or between curtains. The total clear area excludes frames. Tap a window picture to open or close it fully.</p>
  <p>Peak sun checks every ten minutes and can miss short exposures. The screen map samples 17 × 9 points. Percentages describe area, not brightness. The model assumes clear skies, a flat horizon, no outdoor obstacles and opaque fabric at the glass. Diffuse light is an estimate. Location stays in this browser.</p></details>`
   const city = $('sunCity'),
@@ -228,7 +237,7 @@ export function bindSun({
     d = solarDay(date.value, place)
     t = atClock(d, validTime(time) ? time : '16:30')
   }
-  changeDay()
+  changeDay(undefined, initialTime)
   if (startAtNoon && Number.isFinite(d.peak)) t = d.peak
   const current = () => coveringsFor(dims, state().coverings, privateRoom)
   let scanKey, peak
@@ -252,8 +261,8 @@ export function bindSun({
     frame = enabled
       ? { light: l, data, focus, eye: [a.focus.m.eye[0], a.focus.eye, a.focus.m.eye[1]] }
       : null
-    $('sunPower').setAttribute('aria-pressed', enabled)
-    $('sunPower').textContent = enabled ? 'Light on' : 'Light off'
+    $('useLocalSun').hidden = enabled
+    $('studioPreview').hidden = !enabled
     $('sunHour').value = l.time
     arc.innerHTML = sky(d, t, l)
     arc.setAttribute('aria-valuetext', l.time + ' local')
@@ -408,9 +417,14 @@ export function bindSun({
   $('sunHour').onblur = (e) => {
     if (!validTime(e.target.value)) e.target.value = clockTime(t, d.zone)
   }
-  $('sunPower').onclick = () => {
+  $('sunPower').onclick = () =>
+    act(() => {
+      const s = state()
+      s.roomLights = !s.roomLights
+    })
+  $('studioPreview').onclick = $('useLocalSun').onclick = (event) => {
     stop()
-    enabled = !enabled
+    enabled = event.currentTarget.id === 'useLocalSun'
     paint()
   }
   date.onchange = () => {
@@ -514,6 +528,9 @@ export function bindSun({
     },
     refresh(tab) {
       root.hidden = tab !== 'sun'
+      const on = state().roomLights
+      $('sunPower').setAttribute('aria-pressed', String(on))
+      $('lightState').textContent = on ? 'On' : 'Off'
       if (tab === 'sun' && lastTab !== 'sun') enabled = true
       if (tab !== 'sun') stop()
       lastTab = tab

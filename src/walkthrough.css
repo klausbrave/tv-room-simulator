@@ -123,6 +123,18 @@ body.touring .photoTitle {
   width: 100%;
   accent-color: #ffcf8d;
 }
+#roomPhoto .tvLevel {
+  --accent: #ffcf8d;
+  margin: 0 0 6px;
+}
+body.touring #space #tour #roomPhoto .tvLevel label {
+  min-height: 28px;
+}
+body.touring #space #tour #roomPhoto .tvLevel button {
+  padding: 2px 5px;
+  min-height: 28px;
+  font-size: 12px;
+}
 #roomPhoto input[type='checkbox'] {
   width: 17px;
   height: 17px;

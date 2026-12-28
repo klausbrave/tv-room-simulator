@@ -11,6 +11,12 @@
 
 The camera preview is a design aid. It cannot measure a panel’s luminance, reproduce a particular coating or certify a glare-free installation. Local time changes the sun direction. Cloud cover, the actual neighbouring buildings and the exact trees outside remain unknown. The garden is illustrative and stays out of the solar calculations.
 
+## Comparing a lit room with a dark one
+
+Open [Movie night at 14:13](https://klaus.co.nz/apps/tv-room-simulator/?layout=night&view=sun&camera=seat&clock=14:13). Close the blinds, drag down to see the downlights and use **Room lights**. Compare the lens, the patch around the wall fitting and the carpet. Open the blinds and repeat. The switch controls the visible emitters, direct pools and warm bounce. A brighter sky can make a lamp look less prominent while its output stays fixed.
+
+**TV brightness** scales linear picture colour before reflections are added. The preview uses a square curve with unity gain at 65%. At 0% the glass can still reflect the room. A 16 × 9 sample estimates the average colour for a soft area light facing into the room. Moving footage is sampled locally up to eight times a second. This approximation accounts for screen area, angle and distance. It omits detailed occlusion of the TV light and doesn't change any manufacturer's measurements or the solar ray tests.
+
 ## Aiming a wall-mounted screen
 
 Select a seat, switch to **Wall mount** and try **Aim TV → Face seat**. The model pivots around the centre of the picture. It holds the centre height fixed and extends the arm as needed to keep the nearest corner clear of the wall. A wider TV can need more reach at the same angle. The [mount model](../src/mount.js) uses an illustrative 80 mm case and backplate, 2 mm of wall clearance, up to 45° of swivel either way and up to 15° of tilt. The flat screen face starts 82 mm from the wall. Check the actual bracket dimensions, cable space and the TV manufacturer's installation instructions.

@@ -110,13 +110,27 @@ void main() {
  for(int i=0;i<4;i++)for(int j=0;j<4;j++) {
    vec2 q=at+(vec2(float(i),float(j))-1.5)*texel*1.5;
    vec3 c=texture2D(film,q).rgb;
-   a+=min(vec3(3.),max(c-.62,vec3(0.)));
+   vec3 hot=max(c-.62,vec3(0.));
+   a+=hot*(3.4/max(3.4,max(hot.r,max(hot.g,hot.b))));
  }
  a/=16.;
  #ifdef AIR
   a+=scatterLight();
  #endif
  gl_FragColor=vec4(a,1.);
+}`
+// A separable blur on the small highlights buffer keeps a recessed bulb's
+// halo smooth at any viewing angle. Bilinear taps integrate adjacent pairs.
+const spread = `
+varying vec2 at;
+uniform sampler2D brightPass;
+uniform vec2 blurStep;
+void main() {
+  vec3 light=texture2D(brightPass,at).rgb*.227027;
+  vec2 a=blurStep*1.384615, b=blurStep*3.230769;
+  light+=(texture2D(brightPass,at+a).rgb+texture2D(brightPass,at-a).rgb)*.316216;
+  light+=(texture2D(brightPass,at+b).rgb+texture2D(brightPass,at-b).rgb)*.070270;
+  gl_FragColor=vec4(light,1.);
 }`
 const resolve =
   view +
@@ -157,15 +171,11 @@ void main() {
  c*=mix(vec3(1.),vec3(pow(occlusion,.85),occlusion,pow(occlusion,1.12)),weight);
  vec3 veil=vec3(0.);
  #ifdef SHINE
-   for(int i=0;i<14;i++){
-     float a=float(i)*2.399963;
-     vec2 d=vec2(cos(a),sin(a))*pow((float(i)+1.)/14.,1.75);
-     veil+=textureLod(halation,at+texel*d*29.,0.).rgb;
-   }
+   veil=texture2D(halation,at).rgb;
  #endif
  float corner=dot(at-.5,at-.5);
  c*=gain*(1.-.59*strength*corner);
- c=shoulder(max(vec3(.0007),c+veil*.0078));
+ c=shoulder(max(vec3(.0007),c+veil*.1092));
  // Modest black toe and a very fine, stationary grain at display resolution.
  c=c*(c+.015)/(c+.021);
  c+=vec3(.0023,.00155,.0013)+jitter(gl_FragCoord.xy)*.00045;
@@ -198,6 +208,7 @@ export function photographic(renderer, scene, look, { sun, ...sky }) {
     magFilter: T.NearestFilter,
   })
   const bloom = new T.WebGLRenderTarget(1, 1, linear)
+  const halfway = new T.WebGLRenderTarget(1, 1, linear)
   const uniforms = {
     ...sky,
     atlas: { value: null },
@@ -208,6 +219,8 @@ export function photographic(renderer, scene, look, { sun, ...sky }) {
     depthImage: { value: film.depthTexture },
     obscurance: { value: ao.texture },
     halation: { value: bloom.texture },
+    brightPass: { value: bloom.texture },
+    blurStep: { value: new T.Vector2() },
     inverseLens: { value: new T.Matrix4() },
     focal: { value: new T.Vector2() },
     perspective: { value: 0 },
@@ -231,6 +244,7 @@ export function photographic(renderer, scene, look, { sun, ...sky }) {
   const evaluate = pass(aperture, { TAPS: touch ? 14 : 28 })
   const expose = pass(resolve, touch ? {} : { SHINE: 1 })
   const glow = pass(highlights)
+  const diffuse = pass(spread)
   const daylight = pass(highlights, { AIR: 1 })
   return function render(w, h, cam) {
     const native = look.quality === 'native'
@@ -244,6 +258,7 @@ export function photographic(renderer, scene, look, { sun, ...sky }) {
       const scale = touch ? 0.52 : Math.min(1, Math.sqrt((native ? 3550000 : 1450000) / (w * h)))
       ao.setSize(Math.ceil(w * scale), Math.ceil(h * scale))
       bloom.setSize(Math.ceil(w / 6), Math.ceil(h / 6))
+      halfway.setSize(bloom.width, bloom.height)
       uniforms.texel.value.set(1 / w, 1 / h)
       uniforms.stepAO.value.set(1 / ao.width, 1 / ao.height)
     }
@@ -272,6 +287,14 @@ export function photographic(renderer, scene, look, { sun, ...sky }) {
         uniforms.beam.value.copy(sun.color).multiplyScalar(0.0058 * sun.intensity)
         daylight.render(renderer)
       } else glow.render(renderer)
+      renderer.setRenderTarget(halfway)
+      uniforms.brightPass.value = bloom.texture
+      uniforms.blurStep.value.set(1 / bloom.width, 0)
+      diffuse.render(renderer)
+      renderer.setRenderTarget(bloom)
+      uniforms.brightPass.value = halfway.texture
+      uniforms.blurStep.value.set(0, 1 / bloom.height)
+      diffuse.render(renderer)
     }
     renderer.setRenderTarget(prior)
     expose.render(renderer)

@@ -713,7 +713,7 @@ export function roomDetails({ objects, ceiling, dims, demo, look }) {
     objects.autumn = mount
   }
   surrounds(objects, dims, ceiling, brass, demo)
-  let shade, lens
+  let shade
   const dressed = []
   const pos = vector(),
     power = new T.Vector4()
@@ -733,16 +733,11 @@ export function roomDetails({ objects, ceiling, dims, demo, look }) {
     jacket(diary, 0.141, 0.217, 0.023)
     readingGlasses(diary)
     ficus(group('marble', 0.0, 0.44, 0.0), 71, 1.05)
-    objects.sconce.traverse((o) => {
-      if (o.material?.name === 'Frosted lens') lens = o.material
-    })
   }
-  return function dress(mode, isolate, daylight) {
+  return function dress(mode, isolate, roomLights) {
     const visible = look.styled && !isolate && mode !== '2d'
-    const active = look.lamps && !isolate && mode !== '2d'
-    const brightness = Number(active)
+    const brightness = Number(roomLights && visible)
     for (const group of dressed) group.visible = visible
-    if (lens) lens.emissive.setRGB(2.42, 1.22, 0.416).multiplyScalar(brightness * 0.67)
     if (shade && visible && objects['pine-table'].visible) {
       pos.copy(shade(brightness))
       return power.set(pos.x, pos.y, pos.z, brightness * 0.37)

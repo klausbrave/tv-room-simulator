@@ -32,7 +32,11 @@ See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/R
 
 [Stand facing north at solar noon](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=sun&camera=north&time=noon). In this example the heat pump and corner doors are on the north wall, on the right of the plan. The compass shows the direction you face, or the direction at the top of the floor plan. Red points north. The gold dot marks the sun while it is above the horizon. **Face north** returns you to a north-facing view.
 
-With **Sun** open and the light on, drag a blind vertically or slide a curtain sideways in the room. The sliders also work in plan view and show how much fabric is out of the way, as a percentage and a length in your chosen units. **Change coverings** lets you try a roller, curtains gathered on either side or a pair that opens in the centre. Save a layout to keep these settings.
+[Try the sofa view after dark](https://klaus.co.nz/apps/tv-room-simulator/?layout=night&view=sun&camera=seat&clock=22:00). Drag down to look up at the ceiling. **Room lights** switches the downlights, wall light and any visible reading lamp together. You can change the time and blinds independently.
+
+Use **TV brightness** in **TV**, **Sun** or the walkthrough’s **Light & detail** menu. Turn it down to 0% to check reflections, then bring the picture back up while a film plays. **Reset** restores the original picture at 65%. The slider is a relative preview. It doesn't predict the output of a particular TV. Both light settings are saved with the layout.
+
+With **Sun** open, drag a blind vertically or slide a curtain sideways in the room. The sliders also work in plan view and show how much fabric is out of the way, as a percentage and a length in your chosen units. **Change coverings** lets you try a roller, curtains gathered on either side or a pair that opens in the centre. Save a layout to keep these settings.
 
 The shadow masks, screen checks and TV comparison use the uncovered part of each pane, excluding the frame and central divider. Fabric is treated as opaque. The glass-clear percentage weights windows by area and gives a rough estimate of diffuse light. [SunCalc](https://github.com/mourner/suncalc) supplies the sun position. The daily peak check samples every ten minutes. A nearby roof, tree or cloud could change the result.
 

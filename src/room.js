@@ -112,6 +112,7 @@ function shell() {
   const root = new T.Group(),
     ceiling = new T.Group()
   const lid = box(W, 0.08, D, 0xfffbef)
+  lid.material.name = 'Ceiling'
   lid.position.set(W / 2, H + 0.04, D / 2)
   ceiling.add(lid)
   const floor = box(W + 0.2, 0.12, D + 0.2, 0xede2ce)

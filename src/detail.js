@@ -135,7 +135,7 @@ export function glazing(material, u) {
       `
     uniform sampler2D outdoors,roomPicture,windowImage,viewGarden;
     uniform vec3 tvPos,tvNormal,panoramaOrigin;
-    uniform float tvWidth,roomDay,panoramaMix,hasReflection,skyReady,panelVisible;
+    uniform float tvWidth,roomDay,panoramaMix,hasReflection,skyReady,panelVisible,pictureLevel;
     uniform vec4 track,planeBounds,paneBounds;
     uniform vec2 divider;
     varying vec3 panePos;
@@ -155,7 +155,7 @@ export function glazing(material, u) {
     vec3 acrossTV=normalize(vec3(tvNormal.z,0.,-tvNormal.x));
     vec2 uvTV=vec2(dot(q,acrossTV),-dot(q,cross(tvNormal,acrossTV))*16./9.)/tvWidth+.5;
     float inside=max(abs(uvTV.x-.5),abs(uvTV.y-.5));
-    vec3 image=texture2D(roomPicture,clamp(uvTV,0.,1.)).rgb;
+    vec3 image=texture2D(roomPicture,clamp(uvTV,0.,1.)).rgb*pictureLevel;
     vec3 reflected=outgoingLight*.24+vec3(.16,.15,.14)*(.12+.88*roomDay);
     vec2 P=vec2(dot(panePos.xz-track.xy,track.zw),panePos.y);
     vec2 end=min(P-paneBounds.xy,paneBounds.zw-P);

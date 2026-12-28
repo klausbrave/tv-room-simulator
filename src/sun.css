@@ -99,10 +99,24 @@
 #sunArc:focus-visible {
   outline: 3px solid var(--accent);
 }
+#solarPanel #sunPower {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  min-height: 36px;
+}
 #sunPower[aria-pressed='true'] {
   background-color: #fff4d6;
   border-color: #ebd28f;
   color: #674607;
+}
+#sunPower b {
+  font-weight: 800;
+  min-width: 22px;
+}
+#useLocalSun {
+  margin-top: 10px;
 }
 .sunTime,
 .sunPlace,

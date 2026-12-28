@@ -2,6 +2,7 @@ import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { detail, glazing } from './detail.js'
 import { screenFrame } from './study.mjs'
+import { pictureGain, pictureMeter } from './lighting.js'
 
 // Imported meshes have mixed texture coordinates and some have none.
 // Project in metres on the dominant plane once, before any furniture moves.
@@ -29,6 +30,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     panoramaOrigin: { value: new T.Vector3(W / 2, 1, D / 2) },
     outdoors: { value: backdrop },
     roomPicture: { value: backdrop },
+    pictureLevel: { value: 1 },
     tvPos: { value: new T.Vector3() },
     tvNormal: { value: new T.Vector3() },
     tvWidth: { value: 1 },
@@ -47,7 +49,8 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     backdrop.dispose()
     schedule()
   })
-  let display
+  const displays = new Set()
+  const meter = pictureMeter()
   const loader = new T.TextureLoader()
   function texture(key, channel = 0) {
     const t = loader.load(import.meta.env.BASE_URL + 'surfaces/' + key + '.jpg', (loaded) => {
@@ -125,7 +128,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
   function finish(o) {
     if (!o.isMesh) return
     const m = o.material
-    if (m?.name === 'OLED landscape') display = m
+    if (m?.name === 'OLED landscape') displays.add(m)
     if (!m?.isMeshStandardMaterial) return
     const n = m.name
     const wall = /ivory plaster|ivory painted plaster|ceiling/i.test(n)
@@ -242,17 +245,38 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     ctx.restore()
     ambient.needsUpdate = true
   }
-  sync.glass = (s, sp, mode, light) => {
+  const emission = new T.Color(0, 0, 0)
+  sync.screenLight = {
+    tvGlow: { value: emission },
+    tvPos: panes.tvPos,
+    tvNormal: panes.tvNormal,
+    tvWidth: panes.tvWidth,
+  }
+  sync.glass = (s, sp, mode, light, picture) => {
     const face = screenFrame(s)
     panes.tvNormal.value.fromArray(face.normal)
     panes.tvPos.value.fromArray(face.origin)
     panes.tvWidth.value = sp.active
-    panes.roomPicture.value = display?.map || panes.outdoors.value
+    // Scale the panel's linear RGB before the display shaders add glass,
+    // window reflections and sun glare. The same value reaches the mirror,
+    // both TV mounts, video frames and the window's secondary image.
+    const level = picture ? pictureGain(s.tvBrightness) : 0
+    const oldLevel = panes.pictureLevel.value
+    const oldMap = panes.roomPicture.value
+    panes.pictureLevel.value = level
+    for (const display of displays) {
+      display.color.setScalar(level)
+      panes.roomPicture.value = display.map || panes.outdoors.value
+    }
+    if (level && mode !== '2d' && displays.size) {
+      emission.copy(meter(panes.roomPicture.value, performance.now())).multiplyScalar(level)
+    } else emission.setRGB(0, 0, 0)
     panes.roomDay.value = light ? Math.max(0, Math.min(1, (light.alt + 6) / 16)) : 1
     panes.panoramaMix.value = mode === '3d' ? 1 : 0
     outside.children[0].material.color
       .setRGB(2.7, 2.9, 3.1)
       .multiplyScalar(0.05 + 0.95 * panes.roomDay.value)
+    return oldLevel !== level || oldMap !== panes.roomPicture.value
   }
   return sync
 }

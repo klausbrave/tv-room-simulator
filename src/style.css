@@ -529,6 +529,39 @@ h2 {
   width: 100%;
   margin: 0;
 }
+.tvLevel {
+  gap: 1px 6px;
+  margin-top: 12px;
+}
+.tvLevel > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tvLevel output {
+  text-align: right;
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+}
+#panel .tvLevel button {
+  padding: 0 5px;
+  min-height: 28px;
+  font-size: 12px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--soft);
+}
+#panel .tvLevel button:enabled:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.tvLevel input {
+  min-height: 25px;
+}
+#solarPanel .tvLevel {
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+}
 input[type='range'] {
   height: 18px;
   appearance: none;

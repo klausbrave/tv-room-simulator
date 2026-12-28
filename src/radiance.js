@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { grid, volumes } from './transport.js'
 import { coveringsFor, daylightOpenings, glazed } from './window-light.js'
+import { lightFixtures } from './lighting.js'
 
 // Approximate a window by a diffuse emitter and a second patch where its
 // sunbeam meets the room. Store the patches in world space. Shading is
@@ -139,7 +140,9 @@ uniform vec4 skyWindow[OPENINGS], skyFacing[OPENINGS], sunReceiver[OPENINGS], su
 uniform float skyRoom,skyStudio,skyFlux,afterDark;
 uniform vec3 skyDirection;
 uniform vec4 readingLamp;
-uniform float sconcePower;
+uniform vec4 wallLamp;
+uniform vec3 tvGlow, tvPos, tvNormal;
+uniform float tvWidth;
 uniform vec3 poolOrigin[6];
 uniform float poolWatts;
 uniform vec3 loungeSize;
@@ -217,6 +220,16 @@ vec3 roomIrradiance(vec3 p,vec3 n,vec3 r,float rough,out vec3 spec){
   vec3 fallback=vec3(.081,.057,.038)*skyFlux+ground*skyRoom*vec3(.24,.21,.18);
   indirect+=bounceGain*(first*.37+mix(fallback,ambient,fieldReady));
   spec*=skyRoom;
+  // Approximate the panel as a diffuse area source. Solid angle shrinks
+  // with distance and obliquity. The back of the TV emits no light.
+  if(dot(tvGlow,vec3(1.))>.0001){
+    vec3 d=tvPos-p;
+    float area=tvWidth*tvWidth*.5625;
+    float r2=dot(d,d)+area*.09+.0001;
+    float toward=max(0.,dot(-d,tvNormal));
+    float incidence=max(0.,dot(d,n));
+    indirect+=tvGlow*(toward*incidence/r2)*area/(3.14159*r2+area);
+  }
   if(readingLamp.w>0.){
     vec3 d=readingLamp.xyz-p;
     float d2=dot(d,d);
@@ -227,16 +240,17 @@ vec3 roomIrradiance(vec3 p,vec3 n,vec3 r,float rough,out vec3 spec){
     float image=.009+rough*rough*d2;
     spec+=vec3(1.,.57,.22)*readingLamp.w*.63*exp(-2.*dot(reflectedBulb,reflectedBulb)/image)/(.043+image);
   }
-  if(sconcePower>0.){
-    vec3 toLight=vec3(.129,1.74,3.216)-p;
+  if(wallLamp.w>0.){
+    vec3 toLight=wallLamp.xyz-p;
     float dist2=dot(toLight,toLight);
     float visible=max(.0,dot(n,toLight)*inversesqrt(.015+dist2));
-    indirect+=vec3(1.,.517,.198)*(.21+visible)*sconcePower/(.09+dist2);
+    indirect+=vec3(1.,.517,.198)*(.21+visible)*wallLamp.w/(.09+dist2);
   }
   if(poolWatts>.001){
     float power=0.,dots=0.;
     for(int j=0;j<6;j++){
       vec3 v=poolOrigin[j]-p;
+      if(v.y<0.)continue;
       float invD=inversesqrt(dot(v,v)+.048);
       vec3 L=v*invD;
       float cone=smoothstep(.46,.95,L.y);
@@ -342,21 +356,15 @@ export function roomRadiance({
   privateRoom,
   look,
   ceiling,
+  screenLight,
 }) {
   const probes = probePass(schedule)
-  const lamps = ceiling.children.filter((o) => o.name.startsWith('Downlight'))
-  const lenses = []
-  for (const fixture of lamps)
-    fixture.traverse((o) => {
-      if (o.material?.name === 'Glazed biscuit') {
-        o.material = o.material.clone()
-        lenses.push(o.material)
-      }
-    })
+  const fixtures = lightFixtures(ceiling, objects.sconce)
   // A second, dark slot also avoids a single-iteration loop in ANGLE.
   const count = Math.max(2, dims.openings.filter(glazed).length)
   const vectors = () => ({ value: Array.from({ length: count }, () => new T.Vector4(0, 0, 0, 0)) })
   const u = {
+    ...screenLight,
     skyWindow: vectors(),
     skyFacing: vectors(),
     sunReceiver: vectors(),
@@ -365,11 +373,11 @@ export function roomRadiance({
     lightField: { value: probes.field },
     fieldReady: { value: 0 },
     bounceGain: { value: 1 },
-    sconcePower: { value: 0 },
+    wallLamp: { value: fixtures.power },
     poolOrigin: {
       value: Array.from(
         { length: 6 },
-        (_, i) => lamps[i]?.getWorldPosition(new T.Vector3()) || new T.Vector3(0, -15, 0),
+        (_, i) => fixtures.spots[i]?.centre || new T.Vector3(0, -15, 0),
       ),
     },
     poolWatts: { value: 0 },
@@ -470,9 +478,8 @@ export function roomRadiance({
     u.skyRoom.value = isolate ? 0 : day
     u.afterDark.value = 1 - day
     u.bounceGain.value = Number(!isolate && look.bounce)
-    u.sconcePower.value = !isolate && objects.sconce && look.lamps ? 0.126 : 0
-    u.poolWatts.value = !isolate && lamps.length && look.lamps ? 0.26 * (1 - lit) : 0
-    for (const lens of lenses) lens.emissive.setRGB(35, 24, 12).multiplyScalar(u.poolWatts.value)
+    // Daylight changes how noticeable a lamp is, never its output.
+    u.poolWatts.value = fixtures.switch(!isolate && s.roomLights)
     u.fieldReady.value = Number(!isolate && probes.ready)
     if (!isolate) {
       if (!light) {
@@ -560,10 +567,8 @@ export function roomRadiance({
           flooring: s.finishes?.floor,
           practicals: [
             u.readingLamp.value.toArray(),
-            [0.085, 1.7, 3.216, u.sconcePower.value],
-            ...u.poolOrigin.value
-              .slice(0, lamps.length)
-              .map((p) => [p.x, dims.H - 0.025, p.z, u.poolWatts.value * 0.35]),
+            u.wallLamp.value.toArray(),
+            ...fixtures.spots.map(({ centre: p }) => [p.x, p.y, p.z, u.poolWatts.value * 0.35]),
           ],
           light: [...dir.toArray(), sun.intensity, ...sun.color.toArray()],
         })

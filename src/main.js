@@ -12,6 +12,7 @@ import { normalise as finishes } from './acoustics.js'
 import { sunRoom } from './sun-room.js'
 import { photographic } from './ambient.js'
 import { roomRadiance } from './radiance.js'
+import { readLighting, standardBrightness } from './lighting.js'
 import { lookingGlass } from './looking-glass.js'
 import { dressSeating } from './upholstery.js'
 import { dressFloor } from './floorcraft.js'
@@ -172,6 +173,7 @@ const key = 'tv-room-v1/' + (demo ? 'demo' : room.id) + '/',
   clone = (x) => JSON.parse(JSON.stringify(x)),
   encode = (x) => JSON.stringify(x)
 const defaults = {
+  ...readLighting(),
   size: 65,
   preset: 'lounge',
   audio: 'off',
@@ -348,7 +350,7 @@ export async function start() {
       !['left', 'back', 'front', 'right'].includes(v.side)
     )
       throw Error('Invalid layout')
-    const a = clone(orig)
+    const a = Object.assign(clone(orig), readLighting(v))
     restoreSeating(a, v, originalSeats, W, D)
     for (const k of ['size', 'wall', 'side', 'sofa', 'selected']) a[k] = v[k]
     if (v.wall) Object.assign(a, readAim(v))
@@ -746,9 +748,6 @@ export async function start() {
     const { installInterior } = await import('./interior.js')
     await installInterior(objects, model, dims)
   }
-  ceiling.traverse((o) => {
-    if (o.material?.isMeshStandardMaterial && !o.material.map) o.material.name = 'Ceiling'
-  })
   const syncGlass = installGlass(objects, model, dims, renderer, scene, outside, carpet)
   const drawSun = sunRoom({ scene, sun, fill, objects, dims })
   const syncSurfaces = finishesForRoom(scene, objects, dims, schedule, outside)
@@ -757,7 +756,7 @@ export async function start() {
   const syncFloor = dressFloor({ scene, objects, dims, sets })
   const syncConsole = dressConsole({ sets })
   const reflect = lookingGlass({ scene, renderer, objects, sets, schedule, sun })
-  const look = { bounce: true, styled: true, lamps: true, picture: true, quality: 'balanced' }
+  const look = { bounce: true, styled: true, picture: true, quality: 'balanced' }
   const dress = roomDetails({ objects, dims, ceiling, demo, look })
   const illuminate = roomRadiance({
     scene,
@@ -770,6 +769,7 @@ export async function start() {
     privateRoom,
     look,
     ceiling,
+    screenLight: syncSurfaces.screenLight,
   })
   const syncGarden = dressGarden({ scene, objects, dims, schedule, outside, renderer })
   const composite = photographic(renderer, scene, look, illuminate.air)
@@ -1118,7 +1118,8 @@ export async function start() {
     if (tour && sunFrame) sunFrame.eye = cam.position.toArray()
     compassOverlay(dir, sunFrame?.light)
     outside.visible = inside() && sunFrame?.light.mode !== 'night'
-    syncSurfaces.glass(s, spec(), mode, sunFrame?.light)
+    const picture = !tour || (showTV && look.picture)
+    const pictureDirty = syncSurfaces.glass(s, spec(), mode, sunFrame?.light, picture)
     const inRoom = inside() && privateRoom
     if (inRoom) {
       sun.position.set(7.3, 4.85, 4.5)
@@ -1148,8 +1149,8 @@ export async function start() {
       lastShadowView = shadowView
       lastShadowFrame = sunFrame
     }
-    const bulb = dress(mode, inspection, sunFrame?.light)
-    const lightingDirty = illuminate.update(
+    const bulb = dress(mode, inspection, s.roomLights)
+    const bounced = illuminate.update(
       lightingState,
       cam,
       mode,
@@ -1159,16 +1160,10 @@ export async function start() {
       bulb,
       !tour || showTV,
     )
+    const lightingDirty = bounced || pictureDirty
     const removed = tour && !showTV ? Object.values(sets).filter((g) => g.visible) : []
     for (const g of removed) g.visible = false
-    syncGarden(
-      lightingState,
-      cam,
-      mode,
-      sunFrame?.light,
-      lightingDirty,
-      !tour || (showTV && look.picture),
-    )
+    syncGarden(lightingState, cam, mode, sunFrame?.light, lightingDirty, picture)
     if (sunFrame && mode === '3d') {
       const l = sunFrame.light
       const t = clamp((l.alt + 7) / 17, 0, 1)
@@ -1878,6 +1873,8 @@ export async function start() {
     refreshPanel()
     viewData = refreshStudy(tab, mode)
     daylightUI.refresh(tab)
+    $('tourBulbs').checked = s.roomLights
+    updateBrightness()
     $('people').hidden = tab !== 'people'
     $('inspect').textContent = inspection ? 'Back to room' : 'Inspect'
     $('sofa').value = s.sofa
@@ -2084,9 +2081,9 @@ export async function start() {
   const lightToggle = {
     tourBounce: 'bounce',
     tourPicture: 'picture',
-    tourBulbs: 'lamps',
     tourStyle: 'styled',
   }
+  $('tourBulbs').onchange = () => act(() => (s.roomLights = $('tourBulbs').checked))
   function refreshLight() {
     sun.shadow.needsUpdate = true
     schedule()
@@ -2123,6 +2120,7 @@ export async function start() {
   for (const [id, key] of Object.entries(lightToggle)) {
     $(id).onchange = () => {
       look[key] = $(id).checked
+      updateBrightness()
       refreshLight()
     }
   }
@@ -2229,6 +2227,7 @@ export async function start() {
     barriers = walkObstacles(s, spec(), showTV)
     $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
     $('tourPicture').parentElement.hidden = !showTV
+    updateBrightness()
     schedule()
   }
   $('tourSpot').onchange = (e) => visit(e.target.value)
@@ -2310,6 +2309,7 @@ export async function start() {
     screen: spec,
     getViews: () => viewData,
     startAtNoon: query.get('time') === 'noon',
+    initialTime: query.get('view') === 'sun' ? requestedClock : undefined,
     faceNorth,
     editCoverings(next) {
       if (next) {
@@ -2327,6 +2327,44 @@ export async function start() {
       setMode('seat')
     },
   })
+  // One value across the TV panel, daylight study and walkthrough. A drag
+  // is one undo step, even when it previews dozens of levels.
+  const levels = all('[data-brightness]').map((row) => {
+    const id = row.dataset.brightness
+    row.classList.add('slider', 'tvLevel')
+    row.innerHTML = `<label for="${id}">TV brightness</label>
+      <div><button type="button" aria-label="Reset TV brightness to ${standardBrightness}%" title="Reset to ${standardBrightness}%">Reset</button>
+      <output aria-hidden="true" for="${id}"></output></div>
+      <input type="range" min="0" max="100" step="1" id="${id}" title="Relative picture brightness">`
+    const input = $(id),
+      output = row.querySelector('output'),
+      reset = row.querySelector('button')
+    let before
+    input.oninput = () => {
+      before ??= clone(s)
+      s.tvBrightness = input.valueAsNumber
+      updateBrightness()
+      schedule()
+    }
+    input.onchange = () => {
+      if (before) record(before)
+      before = null
+    }
+    reset.onclick = () => act(() => (s.tvBrightness = standardBrightness))
+    return { row, input, output, reset }
+  })
+  function updateBrightness() {
+    const label = s.tvBrightness + '%'
+    for (const { row, input, output, reset } of levels) {
+      const walkthrough = input.id === 'tourBrightness'
+      if (walkthrough) row.hidden = !showTV || !look.picture
+      input.value = s.tvBrightness
+      input.setAttribute('aria-valuetext', label)
+      input.style.setProperty('--pct', label)
+      output.textContent = label
+      reset.disabled = s.tvBrightness === standardBrightness
+    }
+  }
   const openComparison = bindComparison({
     getSolar: () => {
       daylightUI.pause()
@@ -3230,7 +3268,7 @@ export async function start() {
     mode = '2d'
   }
   if (initial === 'plan') mode = '2d'
-  if (initial === 'seat') mode = 'seat'
+  if (initial === 'seat' || (initial === 'sun' && query.get('camera') === 'seat')) mode = 'seat'
   if (initial === 'sound') {
     tab = 'sound'
     s.audio = 'pair'
