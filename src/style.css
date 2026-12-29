@@ -497,11 +497,32 @@ h2 {
   text-align: center;
 }
 #sizes2 span,
+#kitchenPanel small,
 #artPanel small {
   font-size: 12px;
   letter-spacing: 0;
   font-weight: 650;
   color: var(--soft);
+}
+#kitchenPanel {
+  margin-top: 14px;
+  padding: 12px 0 9px;
+  border-top: 1px solid var(--rule);
+}
+#kitchenPanel small {
+  margin: 0;
+  font-weight: 550;
+}
+#kitchenPanel #seeDoors {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 5px 2px;
+  min-height: 35px;
+}
+#kitchenPanel #seeDoors:hover {
+  text-decoration: underline;
 }
 #artPanel {
   border-block: 1px solid var(--rule);

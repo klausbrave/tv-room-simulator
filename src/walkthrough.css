@@ -75,6 +75,23 @@ body.touring #space #tour #tourExit {
 body.touring #space #tour #tourExit:hover {
   background: #e8dcc6;
 }
+body.touring #space #tour #tourDoors {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  padding: 6px 15px 6px 12px;
+  color: #fffaf3;
+  background: #211f1be6;
+  border: 1px solid #ffffff38;
+  box-shadow: 0 4px 16px #120e0b26;
+  white-space: nowrap;
+}
+body.touring #space #tour #tourDoors:hover {
+  background: #372f25;
+}
+body.touring #space #tour:has(#roomPhoto:not([hidden])) #tourDoors {
+  display: none;
+}
 body.touring #roomPhoto {
   position: absolute;
   padding: 14px 18px;
@@ -208,6 +225,10 @@ body.touring #hint2 {
     top: max(10px, env(safe-area-inset-top));
     bottom: auto;
     max-width: calc(100vw - 12px);
+  }
+  body.touring #space #tour #tourDoors {
+    top: calc(100% + 8px);
+    bottom: auto;
   }
   body.touring #space #tour button {
     padding: 5px 9px;

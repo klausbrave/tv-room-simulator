@@ -2,6 +2,8 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { glazed, glassBounds } from './window-light.js'
+import { kitchenView } from './door-glass.js'
+import { beyondDoors } from './dining-return.js'
 
 // This is scenery, never part of the surveyed shell, lighting masks or collision
 // graph. Generate it locally so no street imagery or location has to be sent.
@@ -155,7 +157,7 @@ function trees(parent, dims, u, balcony, openKitchen) {
     widths = [],
     shade = []
   function unobstructed(p) {
-    if (openKitchen && p.x < W - 1.25 && p.z >= D && p.z < D + 2.62 && p.y < 2.85) return false
+    if (openKitchen && p.x < W - 1.25 && p.z >= D && p.z < D + 4.95 && p.y < 2.85) return false
     if (p.x >= -0.38 && p.x <= W + 0.38 && p.z >= -0.38 && p.z <= D + 0.38) return false
     return (
       !balcony || p.x < W - 2.38 || p.z < D - 1.81 || p.x > W + 1.72 || p.z > D + 1.87 || p.y > 2.68
@@ -552,17 +554,21 @@ function terrace(parent, { W, D }, u, openKitchen) {
   }
 }
 
-// The public example has an open kitchen doorway. Keep the garden behind
-// the kitchen's own north glazing, never on the threshold of the lounge.
-// The private example has a separate pair of glazed doors in this opening.
-function kitchen(parent, { W, H, D }, u) {
+// A shallow dining area beyond the double doors, visible also through
+// the patterned glass. Only the far glazing faces the garden.
+function kitchen(parent, { W, H, D, openings }, u, doors) {
   const x = W - 1.34,
-    w = x - 0.03,
+    w = x + 4.06,
     h = H - 0.083,
-    d = 2.38
+    d = 4.65
   const pieces = []
-  function panel(X, Y, Z, a, b, c, swatch) {
-    const piece = new RoundedBoxGeometry(a, b, c, 1, 0.002).translate(X, Y, Z)
+  function panel(X, Y, Z, a, b, c, swatch, radius = .002) {
+    const piece = radius > .003
+      ? new RoundedBoxGeometry(a, b, c, 1, radius)
+      : new T.BoxGeometry(a, b, c).toNonIndexed()
+    part(piece.translate(X, Y, Z), swatch)
+  }
+  function part(piece, swatch) {
     const values = new Float32Array(piece.attributes.position.count).fill(swatch)
     piece.setAttribute('swatch', new T.BufferAttribute(values, 1))
     pieces.push(piece)
@@ -583,10 +589,19 @@ function kitchen(parent, { W, H, D }, u) {
     const start = y > 1 ? 0.015 : 1.36
     panel(-0.054, y, (start + d) / 2, 0.02, 0.089, d - start, 2)
   }
-  // Aluminium threshold between carpet and tile.
-  panel(-x + 1.523, 0.002, 0.116, 1.374, 0.008, 0.033, 4)
+  beyondDoors({ panel, part, w, d, h })
+  // Aluminium threshold between the two rooms.
+  const { near, far } = openings.find((o) => o.key === 'kitchen')
+  panel(W - x - (near + far) / 2, 0.002, 0.116, far - near, 0.008, 0.033, 4)
   const material = outdoorMaterial(
-    { ...u, limit: { value: V(w, h, d) } },
+    {
+      ...u,
+      limit: { value: V(w, h, d) },
+      // Hinge position and vector along the current leaf, in dining coordinates.
+      doorLeft: { value: new T.Vector4() },
+      doorRight: { value: new T.Vector4() },
+      roomLight: { value: 0 },
+    },
     'Kitchen return',
     `
  attribute float swatch;
@@ -603,6 +618,13 @@ function kitchen(parent, { W, H, D }, u) {
  varying float face;
  varying vec3 Q,N,ray;
  uniform vec3 limit;
+ uniform vec4 doorLeft,doorRight;
+ uniform float roomLight;
+ float gapToLeaf(vec4 leaf) {
+   vec2 p=Q.xz-leaf.xy;
+   float t=clamp(dot(p,leaf.zw)/max(.001,dot(leaf.zw,leaf.zw)),0.,1.);
+   return length(p-t*leaf.zw);
+ }
  float aperture(vec2 hit,float b){
    vec2 d=abs(hit-vec2(.97,.787));
    vec2 pad=vec2(.885,.52);
@@ -621,9 +643,11 @@ function kitchen(parent, { W, H, D }, u) {
     float ao=(1.-.35*exp(-16.*max(.0,dist)))*(.81+.19*smoothstep(.08,1.8,Q.y));
     float key=aperture(Q.yz-sunDir.yz*Q.x/max(.01,sunDir.x),.054)*smoothstep(.03,.18,sunDir.x);
     float rough=pattern(Q*354.)-.5;
+    float grain=pattern(Q*vec3(15.,78.,11.))*.18+.045*rough;
+    float grain2=pattern(Q*vec3(38.,7.,54.))*.14+.042*rough;
     vec3 color=vec3(.75,.665,.544)*(1.+.08*rough);
     float shine=.0;
-    if(face>.5){
+    if(face>.5 && face<1.5){
       vec2 st=(Q.xz+.71)/.45;
       vec2 joint=abs(fract(st)-.5);
       float aa=clamp(length(fwidth(st)), .0007,.017);
@@ -633,18 +657,94 @@ function kitchen(parent, { W, H, D }, u) {
       color=vec3(.43,.43,.414)*(.875+variation+.09*rough-.26*edge);
       vec3 reflected=reflect(normalize(ray),n);
       shine=aperture(Q.yz-reflected.yz*Q.x/max(.01,reflected.x),.21)*smoothstep(.02,.31,reflected.x)*.091*(1.-edge);
+      if(Q.x > -3.75) color=vec3(.30,.223,.17)*(1.+.27*rough);
+      vec2 base = max(abs(Q.xz-vec2(-limit.x+2.46,2.84))-vec2(.41,1.06),vec2(0.));
+      ao*=1.-.64*exp(-9.*length(base));
     }
-    if(face>1.5){ color=vec3(.86,.81,.72); shine=.0;}
+    if(face>1.5)color=vec3(.86,.81,.72);
     if(face>2.5)color=vec3(.039,.041,.043);
     if(face>3.5)color=vec3(.533,.547,.561);
-    vec3 indirect=vec3(.251,.203,.164)+reach*vec3(1.33,1.35,1.42)+.57*spill;
+    if(face>4.5)color=vec3(.119,.054,.024)*(.97+grain2);
+    if(face>5.5)color=vec3(.435,.243,.132)*(.95+grain+grain2);
+    if(face>6.5)color=vec3(.821,.799,.735);
+    if(face>7.5)color=vec3(.626,.525,.394)*(1.+rough*.16);
+    if(face>8.5)color=vec3(.663,.595,.498)*(1.+rough*.03);
+    if(face>9.5)color=vec3(.186,.248,.126);
+    if(face>10.5)color=vec3(.91,.184,.036);
+    if(face>11.5 && face<12.5){
+      vec3 p=vec3(Q.xy-normalize(ray).xy*1.4,5.);
+      float plant=.54*pattern(p*3.)+.24*pattern(p*11.)+.22*pattern(p*32.);
+      float foliage=plant+.13*pattern(p*97.);
+      float sky=smoothstep(.49,.62,foliage*.54+.51*(Q.y-.97));
+      color=mix(mix(vec3(.027,.084,.018),vec3(.21,.323,.129),foliage),
+          vec3(.65,.85,1.03),sky);
+      shine=.57*color.g;
+      color=mix(vec3(.024,.044,.088)+color*.037,color*2.1,daylight);
+    }
+    if(face>12.5){
+      vec2 patternUV=abs(Q.xz+vec2(1.66,-2.26));
+      float band=min(.89-patternUV.x,1.18-patternUV.y);
+      vec2 repeatUV=patternUV*vec2(2.75,2.57);
+      float diamond=dot(abs(fract(repeatUV)-.5),vec2(1.));
+      float border=abs(fract(band*14.)-.5);
+      float motif=mix(abs(diamond-.33),border,1.-smoothstep(.12,.135,band));
+      float aa=clamp(fwidth(motif),.01,.34);
+      float weave=1.-smoothstep(.055-aa,.055+aa,motif);
+      color=mix(vec3(.155,.048,.021),vec3(.439,.246,.138),weave*.63);
+      color*=1.+.42*rough+.2*pattern(Q*41.);
+      shine=0.;
+    }
+    // Contact shadows under the table, chair legs and vase. The annex is
+    // drawn separately, outside the main room's ambient occlusion pass.
+    if(Q.y<.024 && n.y>.9){
+      vec2 pos=abs(Q.xz-vec2(-1.74,2.47));
+      vec2 chair=abs(pos-vec2(.688,.347));
+      float foot=min(length(abs(chair)-vec2(.18,.174)),length(pos-vec2(.419,.60)));
+      float seat=length(max(chair-vec2(.19,.22),0.));
+      float table=length(max(pos-vec2(.44,.64),0.));
+      ao*=(1.-.64*exp(-31.*foot))*(1.-.30*exp(-7.*seat))*(1.-.54*exp(-4.4*table));
+      ao*=.54+.46*smoothstep(.0,.23,limit.z-Q.z-.75);
+      float gap=min(gapToLeaf(doorLeft),gapToLeaf(doorRight));
+      ao*=1.-.72*exp(-18.*max(.0,gap-.018));
+    }
+    if(face>5.5 && face<6.5 && n.y>.9){
+      vec2 vase=Q.xz-vec2(-1.76,2.22);
+      ao*=1.-.68*exp(-17.*max(length(vase)-.076,.0));
+      ao*=1.-.34*exp(-6.*length((vase+vec2(.03,.08))*vec2(1.,.5)));
+    }
+    if(face>4.5 && face<8.5 && Q.y<.69) ao*=.67+.33*smoothstep(.0,.61,Q.y);
+    vec3 windowDir=vec3(-.94,1.59,limit.z)-Q;
+    float rim=max(.0,dot(n,normalize(windowDir)))/(1.+.28*dot(windowDir,windowDir));
+    float skylight=smoothstep(.01,.87,n.y)*.19+smoothstep(.0,2.19,Q.y)*.105;
+    vec3 secondary=vec3(-2.05,1.23,limit.z-.26)-Q;
+    ao*=1.-.28*exp(-6.*length(secondary*vec3(1.,.46,1.)));
+    vec3 indirect=vec3(.235,.206,.175)+reach*vec3(1.33,1.35,1.42)+.57*spill+.92*rim+skylight;
+    if(face<.5 && n.z<-.9) indirect*=.71+.46*smoothstep(.18,2.25,Q.y);
     vec3 day=indirect+beam*max(.0,dot(n,sunDir))*key;
-    vec3 radiance=mix(vec3(.083,.061,.045),day,daylight);
+    // A small pool of light on the other side travels through the open
+    // half of the doorway. Keep the far windows dark at night.
+    float middle=(doorLeft.x+doorRight.x)*.5;
+    float left=smoothstep(middle-.27,middle+.27,Q.x);
+    float ajar=mix(doorRight.w,doorLeft.w,left)/max(.01,length(doorLeft.zw));
+    vec3 via=vec3(middle,1.25,0.)-Q;
+    float bounce=(.08+ajar)*(.13+max(.0,dot(n,normalize(via))))/(1.+1.91*dot(via,via));
+    vec3 radiance=mix(vec3(.055,.045,.04),day,daylight);
+    radiance+=bounce*(daylight*vec3(.25,.24,.20)+roomLight*vec3(.7,.47,.24));
     gl_FragColor=vec4(ao*color*radiance+daylight*shine,1.);
  `,
   )
   const annex = gardenMesh(mergeGeometries(pieces), material, parent)
   annex.position.set(x, 0, D)
+  const { doorLeft, doorRight, roomLight } = material.uniforms
+  const updateThreshold = (lit) => {
+    roomLight.value = Number(!!lit)
+    for (const leaf of doors.pair.leaves) {
+      const [tx, tz] = leaf.tip(doors.amount[leaf.key])
+      const edge = leaf.key === 'left' ? doorLeft : doorRight
+      edge.value.set(leaf.x - x, leaf.z - D, tx - leaf.x, tz - leaf.z)
+    }
+  }
+  return { mesh: annex, updateThreshold }
 }
 
 // Replace the close, blurred environment only once the larger background is
@@ -1021,7 +1121,7 @@ function metalwork(objects, dims) {
   }
 }
 
-export function dressGarden({ scene, objects, dims, schedule, outside, renderer }) {
+export function dressGarden({ scene, objects, dims, schedule, outside, renderer, doors }) {
   if (!dims.openings.some(glazed)) return () => {}
   const garden = new T.Group()
   garden.name = 'Balcony and canopy'
@@ -1031,10 +1131,9 @@ export function dressGarden({ scene, objects, dims, schedule, outside, renderer 
   const balcony =
     dims.openings.some((o) => o.key === 'return' && o.side === 'right') &&
     dims.openings.some((o) => o.key === 'deck' && o.side === 'front')
-  const openKitchen =
-    balcony &&
-    !objects['wall-pair'] &&
-    dims.openings.some((o) => o.key === 'kitchen' && o.type === 'portal')
+  const openKitchen = balcony && !!doors
+  const annex = openKitchen && kitchen(garden, dims, u, doors)
+  const updateGlass = annex && kitchenView(renderer, doors.glass, outside)
   metalwork(objects, dims)
   const sun = scene.children.find((o) => o.isDirectionalLight && o.castShadow)
   const foreground = new T.Group()
@@ -1047,11 +1146,10 @@ export function dressGarden({ scene, objects, dims, schedule, outside, renderer 
   return (s, cam, mode, light, lightingDirty, showPanel = true) => {
     garden.visible = cam.isPerspectiveCamera === true
     if (mode !== '2d') background.load()
-    if (!garden.visible) return views(s, cam, light, null, false, showPanel)
-    if (!populated) {
+    if (mode === '2d') return views(s, cam, light, null, false, showPanel)
+    if (garden.visible && !populated) {
       trees(foreground, dims, u, balcony, openKitchen)
       if (balcony) terrace(foreground, dims, u, openKitchen)
-      if (openKitchen) kitchen(garden, dims, u)
       populated = true
     }
     const axis = u.sunDir.value
@@ -1063,6 +1161,11 @@ export function dressGarden({ scene, objects, dims, schedule, outside, renderer 
     u.beam.value
       .set(3.6, 1.66 + 1.43 * high, 0.69 + 1.81 * high)
       .multiplyScalar(T.MathUtils.smoothstep(elev, -0.02, 0.18))
+    if (updateGlass && doors.group.visible) {
+      annex.updateThreshold(s.roomLights)
+      updateGlass(annex.mesh, u, s.roomLights, doors.amount)
+    }
+    if (!garden.visible) return views(s, cam, light, null, false, showPanel)
     views(s, cam, light, sun?.shadow, lightingDirty, showPanel)
   }
 }

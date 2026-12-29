@@ -17,6 +17,8 @@ import { lookingGlass } from './looking-glass.js'
 import { dressSeating } from './upholstery.js'
 import { dressFloor } from './floorcraft.js'
 import { dressGarden } from './garden.js'
+import { installKitchenDoors } from './kitchen-doors.js'
+import { doorPlan, planLeaf, readDoors, toggleDoor } from './door-pair.js'
 import { roomDetails } from './still-life.js'
 import { dressTablecloth } from './tablecloth.js'
 import { dressConsole } from './console.js'
@@ -299,6 +301,7 @@ export async function start() {
       p = a.points
     if (!demo) return a
     a.preset = name
+    a.kitchenDoors = 'closed'
     Object.assign(a, artSettings(a))
     if (gathering(name)) return hostLayout(a, name, dims)
     const move = (id, x, z, yaw) => Object.assign(p[id], { x, z, a: yaw, hide: false })
@@ -389,7 +392,10 @@ export async function start() {
     a.cartHeight = cartHeight(v.cartHeight)
     if (byModel(v.model)?.diagonal === a.size) a.model = v.model
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
-    if (demo) Object.assign(a, artSettings({ ...v, preset: a.preset }))
+    if (demo) {
+      Object.assign(a, artSettings({ ...v, preset: a.preset }))
+      a.kitchenDoors = readDoors(v.kitchenDoors)
+    }
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
     a.finishes = finishes(v.finishes ?? {}, W * D)
     if (Array.isArray(v.coverings)) a.coverings = coveringsFor(dims, v.coverings)
@@ -440,6 +446,7 @@ export async function start() {
   if (sizes.includes(+query.get('size'))) {
     resizeTV(s, +query.get('size'))
   }
+  if (demo && query.has('doors')) s.kitchenDoors = readDoors(query.get('doors'))
   const cartStudy = cartLink(s, query, spec(), W, D)
   const studyLight = readLightStudy(query)
   if (studyLight) {
@@ -628,9 +635,12 @@ export async function start() {
       locked ||
       matchMedia('(pointer: coarse)').matches
     if (tour) {
-      $('hint2').textContent = matchMedia('(pointer: coarse)').matches
-        ? 'Drag to look · Hold the arrows to walk'
-        : 'Drag to look  ·  WASD to walk  ·  Q down  ·  E up  ·  Shift faster  ·  Esc to exit'
+      const touch = matchMedia('(pointer: coarse)').matches
+      $('hint2').textContent = tour === 'doors'
+        ? (touch ? 'Tap' : 'Click') + ' either door to swing it · Drag to look around'
+        : touch
+          ? 'Drag to look · Hold the arrows to walk'
+          : 'Drag to look  ·  WASD to walk  ·  Q down  ·  E up  ·  Shift faster  ·  Esc to exit'
       return
     }
     if (mode === 'walk') {
@@ -790,9 +800,24 @@ export async function start() {
   ceiling.traverse((o) => (o.castShadow = false))
   const outside = daylight(scene)
   outside.children[0].position.set(W / 2, 1.15, D / 2)
+  let interiorGlass
   if (privateRoom) {
     const { installInterior } = await import('./interior.js')
-    await installInterior(objects, model, dims)
+    interiorGlass = await installInterior(objects, model, dims)
+  }
+  const doors = demo && installKitchenDoors(objects, model, dims, interiorGlass)
+  let wasMovingDoors = false
+  const quietMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  if (doors) {
+    $('kitchenPanel').hidden = false
+    $('kitchenDoors').onchange = () => act(() => (s.kitchenDoors = $('kitchenDoors').value))
+    $('seeDoors').onclick = () => visit('doors')
+    $('tourDoors').onclick = () => act(() => {
+      s.kitchenDoors = s.kitchenDoors === 'closed' ? 'both' : 'closed'
+    })
+  }
+  function tapDoor(key) {
+    act(() => (s.kitchenDoors = toggleDoor(s.kitchenDoors, key)))
   }
   const syncGlass = installGlass(objects, model, dims, renderer, scene, outside, carpet)
   const drawSun = sunRoom({ scene, sun, fill, objects, dims })
@@ -854,7 +879,7 @@ export async function start() {
     ceiling,
     screenLight: syncSurfaces.screenLight,
   })
-  const syncGarden = dressGarden({ scene, objects, dims, schedule, outside, renderer })
+  const syncGarden = dressGarden({ scene, objects, dims, schedule, outside, renderer, doors })
   const composite = photographic(renderer, scene, look, illuminate.air)
   const originalScale = Object.fromEntries(
     originalSeats.map((id) => [id, objects[id].scale.clone()]),
@@ -1110,11 +1135,14 @@ export async function start() {
     )
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height, false)
+    // Include the swing beyond the front wall in the initial plan framing.
+    const extension = doors ? doors.pair.reach : 0
+    const centreZ = (D + extension) / 2 + pan[1]
     for (const [camera, size] of [
       [orbit, Math.max((Math.hypot(W, D) + 0.94) / ratio, Math.hypot(W, D) * 0.78 + H * 0.98)],
       [
         top,
-        Math.max((W + 0.91) / ratio, (D + 0.55) / Math.max(0.56, 1 - 107 / height)) / planScale,
+        Math.max((W + 0.91) / ratio, (D + extension + 0.55) / Math.max(0.56, 1 - 107 / height)) / planScale,
       ],
     ]) {
       Object.assign(camera, {
@@ -1125,9 +1153,9 @@ export async function start() {
       })
       camera.updateProjectionMatrix()
     }
-    top.position.set(W / 2 + pan[0], 10, D / 2 + pan[1])
+    top.position.set(W / 2 + pan[0], 10, centreZ)
     top.up.set(0, 0, -1)
-    top.lookAt(W / 2 + pan[0], 0, D / 2 + pan[1])
+    top.lookAt(W / 2 + pan[0], 0, centreZ)
     seat.aspect = ratio
     if (tour) frameSpot(seat, tour, acrossRoom())
     else if (mode === 'seat' && lightingView)
@@ -1181,6 +1209,8 @@ export async function start() {
     raf = 0
     cam = mode === '3d' ? orbit : mode === '2d' ? top : seat
     const roomView = inside() ? 'seat' : mode
+    const movingDoors = doors && doors.update(s.kitchenDoors, performance.now(), quietMotion.matches)
+    if (movingDoors) schedule()
     if (mode === 'seat') placeAtSeat()
     cam.updateMatrixWorld()
     const dir = cam.getWorldDirection(new T.Vector3())
@@ -1230,6 +1260,7 @@ export async function start() {
       cut.right,
       cut.front,
       cut.left,
+      s.kitchenDoors,
     ].join('|')
     if (lastShadowView !== shadowView || lastShadowFrame !== sunFrame) {
       sun.shadow.needsUpdate = true
@@ -1247,7 +1278,8 @@ export async function start() {
       bulb,
       !tour || showTV,
     )
-    const lightingDirty = bounced || pictureDirty
+    const lightingDirty = bounced || pictureDirty || movingDoors || wasMovingDoors
+    wasMovingDoors = movingDoors
     const removed = tour && !showTV ? Object.values(sets).filter((g) => g.visible) : []
     for (const g of removed) g.visible = false
     syncGarden(lightingState, cam, mode, sunFrame?.light, lightingDirty, picture)
@@ -1454,7 +1486,12 @@ export async function start() {
         line(at(u), at(l), ink, 6)
       }
       if (demo) {
-        text(xy([1.525, D + 0.19]), 'Kitchen', ink, 11, false)
+        if (doors) {
+          content += doorPlan(doors.pair, doors.amount, xy)
+          const [tx, ty] = xy([doors.pair.centre, D + doors.pair.reach])
+          content += `<text x="${tx}" y="${ty + 14}" font-size="11" font-weight="600" text-anchor="middle"
+            stroke="#f6f5f1" stroke-width="4" stroke-linejoin="round" paint-order="stroke" fill="${ink}">Kitchen</text>`
+        }
         text(xy([W - 0.65, D + 0.19]), 'Deck', ink, 11, false)
         text(xy([-0.23, D - 0.5]), 'Hall', ink, 10, false)
       }
@@ -2010,6 +2047,12 @@ export async function start() {
     $('audio').hidden = tab !== 'sound'
     if (tab === 'sound') refreshSound()
     $('room').hidden = tab !== 'room'
+    if (doors) {
+      $('kitchenDoors').value = s.kitchenDoors
+      $('doorAction').textContent = {
+        closed: 'Open both doors', both: 'Close both doors', left: 'Close left door', right: 'Close right door',
+      }[s.kitchenDoors]
+    }
     $('preset').value = s.preset
     $('compareLabel').textContent =
       mode === 'seat' && versus
@@ -2090,6 +2133,7 @@ export async function start() {
       ? ['layout', 'size', 'lamps', 'brightness', 'shades']
       : ['layout', 'size']
     if (cartStudy) overrides.push('support', 'advance', 'centre')
+    if (doors) overrides.push('doors')
     if (
       storeOK &&
       (overrides.some((key) => query.has(key)) || ['chair', 'measure'].includes(query.get('view'))) &&
@@ -2309,6 +2353,7 @@ export async function start() {
         $('tourSpot').querySelector('[value="' + v + '"]').disabled = !!s.points[id]?.hide
       }
     tour = spot
+    $('tourDoors').hidden = !doors || spot !== 'doors'
     $('tourTV').textContent = showTV ? 'Hide TV' : 'Show TV'
     $('tourPicture').parentElement.hidden = !showTV
     $('tourSpot').value = spot
@@ -2364,9 +2409,9 @@ export async function start() {
     showLines = true
     $('scroll').scrollTop = 0
     act(() => {
-      const { north, coverings, artMode, artHeight } = s
+      const { north, coverings, artMode, artHeight, kitchenDoors } = s
       s = preset(name)
-      Object.assign(s, { artMode, artHeight })
+      Object.assign(s, { artMode, artHeight, kitchenDoors })
       s.north = north
       s.coverings = coverings
       const person = s.people[viewer - 1]
@@ -2735,6 +2780,7 @@ export async function start() {
     act(() => {
       let before = s
       s = preset(e.target.value)
+      if (doors) s.kitchenDoors = before.kitchenDoors
       if (demo && e.target.value !== 'original') {
         s.artMode = before.artMode
         s.artHeight = before.artHeight
@@ -3130,9 +3176,14 @@ export async function start() {
   }
   function selectAt(e) {
     const q = intersect(e)
-    if (!q && mode === '2d') return
+    if (mode === '2d') {
+      if (!q) return
+      const leaf = doors && planLeaf(doors.pair, q.x, q.z)
+      if (leaf) return tapDoor(leaf)
+    }
     const hits = ray.intersectObjects(
       [
+        ...(doors && doors.group.visible ? [doors.group] : []),
         ...actors,
         ...other.filter((k) => !P(k).hide && objects[k].visible).map((k) => objects[k]),
         ...Object.values(sets).filter((o) => o.visible),
@@ -3142,6 +3193,7 @@ export async function start() {
     let k, actor
     for (const hit of hits) {
       if (!visibleHit(hit)) continue
+      if (hit.object.userData.door) return tapDoor(hit.object.userData.door)
       let obj = hit.object
       while (obj && !obj.userData.move) obj = obj.parent
       if (obj) {
@@ -3273,6 +3325,7 @@ export async function start() {
     if (!drag || drag.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
+    if (Math.hypot(dx, dy) >= 5) drag.travelled = true
     if (drag.shade) {
       ray.setFromCamera(pointerNDC(e, canvas.getBoundingClientRect()), cam)
       const open = drag.shade.at(ray.ray)
@@ -3314,9 +3367,9 @@ export async function start() {
       !drag.shade &&
       inside() &&
       e.type === 'pointerup' &&
-      browse &&
+      (browse || doors) &&
       !drag.secondary &&
-      objects.bookshelf.visible &&
+      !drag.travelled &&
       Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5
     ) {
       const rect = canvas.getBoundingClientRect()
@@ -3327,8 +3380,19 @@ export async function start() {
         },
         cam,
       )
-      const hit = ray.intersectObject(objects.bookshelf, true)[0]
-      if (hit && !tourTVBlocking(hit.distance)) browse(hit.object.userData.slot)
+      // Check the closest visible surface first, including furniture that
+      // may have been moved between the viewer and the doors.
+      const hit = ray.intersectObjects([model, ...actors], true).find(visibleHit)
+      if (hit && !tourTVBlocking(hit.distance)) {
+        if (hit.object.userData.door) tapDoor(hit.object.userData.door)
+        else if (browse) {
+          for (let node = hit.object; node; node = node.parent)
+            if (node === objects.bookshelf) {
+              browse(hit.object.userData.slot)
+              break
+            }
+        }
+      }
     }
     drag = null
     canvas.style.cursor = 'grab'

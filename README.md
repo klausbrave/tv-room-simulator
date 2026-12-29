@@ -42,6 +42,10 @@ See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/R
 
 In the sample lounge, **Room → Wall art** lets you set the centre of the frames to your eye level, restore their original heights or clear the walls. Frames that would overlap the TV are set aside.
 
+### Check the kitchen doorway
+
+[Look at the kitchen doors](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=doors) in the furnished example. Tap either leaf, or choose **Room → Kitchen doors**. Left and right are as you face the kitchen from the lounge. Both doors swing into the kitchen. On the floor plan, tap either dashed arc to open or close that door. Keep the path up to the doorway clear when placing furniture. The dining area beyond is scenery and is outside the editable plan.
+
 ### Test the light in a room
 
 [Stand facing north at solar noon](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=sun&camera=north&time=noon). In this example the heat pump and corner doors are on the north wall, on the right of the plan. The compass shows the direction you face, or the direction at the top of the floor plan. Red points north. The gold dot marks the sun while it is above the horizon. **Face north** returns you to a north-facing view.

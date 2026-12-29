@@ -35,50 +35,13 @@ function section(objects, model, key, side, x, y, z, r = 0) {
   return g
 }
 
-function joinery(objects, model, dims, material) {
-  const { W, D, openings } = dims,
-    op = (key) => openings.find((x) => x.key === key)
-  const hall = op('hall'),
-    kitchen = op('kitchen')
-  const door = section(
-    objects,
-    model,
-    'wall-pair',
-    'front',
-    W - (kitchen.near + kitchen.far) / 2,
-    0,
-    D,
-    Math.PI,
-  )
+function joinery(objects, model, { D, openings }) {
+  const hall = openings.find((x) => x.key === 'hall')
   const wall = section(objects, model, 'wall-hall', 'left', 0, 0, D, Math.PI / 2)
   objects['wall-left'].traverse((o) => {
     if (/^(Hall joinery|Nickel hardware|Latch)$/.test(o.material?.name)) o.visible = false
   })
-  const trim = finish('#eee9de', { roughness: 0.49 }),
-    shadow = finish('#bfb6a6'),
-    shade = finish('#d5d4cb')
-  const half = (kitchen.far - kitchen.near - 0.059) / 2
-  block(door, shadow, 0, 0.974, -0.062, 2 * half + 0.036, 1.94, 0.011)
-  for (const sign of [-1, 1]) {
-    const x = (half / 2 + 0.0018) * sign
-    block(door, trim, x, 0.969, -0.027, half - 0.003, 1.919, 0.043, 0.003)
-    for (const s of [-1, 1]) {
-      const center = x + s * 0.133,
-        l = (s + 1) / 2 + (sign + 1)
-      // A recessed panel below each of the tall glass lights.
-      const width = 0.203
-      block(door, shade, center, 0.391, -0.004, width, 0.513, 0.009)
-      for (const t of [-1, 1]) {
-        block(door, shadow, center + t * 0.105, 0.396, 0.001, 0.009, 0.536, 0.012)
-        block(door, trim, center + t * 0.109, 0.396, 0.005, 0.014, 0.536, 0.018, 0.004)
-        block(door, trim, center, 0.396 + t * 0.261, 0.006, 0.22, 0.016, 0.018, 0.004)
-        block(door, trim, center + t * 0.11, 1.314, 0.001, 0.015, 1.067, 0.017, 0.004)
-        block(door, trim, center, 1.314 + t * 0.528, 0.001, 0.232, 0.016, 0.017, 0.003)
-      }
-      put(door, material.plane(l, 0.207, 1.048), material.light, center, 1.314, -0.003)
-    }
-    knob(door, sign * 0.067, 0.719)
-  }
+  const trim = finish('#eee9de', { roughness: 0.49 })
   const w = hall.far - hall.near,
     mid = (hall.far + hall.near) / 2
   for (const s of [-1, 1])
@@ -277,17 +240,11 @@ export async function installInterior(objects, model, dims) {
     regions,
     plane: (n, w, h) => surface(new T.PlaneGeometry(w, h), regions[n]),
     cloth: finish('#fffefa', { map: atlas, side: T.DoubleSide, roughness: 0.94 }),
-    light: finish('#d7e1ee', {
-      map: atlas,
-      emissive: '#fffbf5',
-      emissiveMap: atlas,
-      emissiveIntensity: 0.39,
-      roughness: 0.25,
-    }),
   }
-  joinery(objects, model, dims, material)
+  joinery(objects, model, dims)
   textiles(objects, material)
   pictures(objects, model, material)
   for (const [id, o] of Object.entries(objects))
     if (id.startsWith('wall-')) o.traverse((x) => (x.castShadow = false))
+  return { map: atlas, regions: regions.slice(0, 4) }
 }
