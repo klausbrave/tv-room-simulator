@@ -256,9 +256,12 @@ function contacts(dims, objects, sets, rugs) {
         !p.hide &&
         !id.startsWith('curtain-') &&
         p.y < 0.33 &&
-        (id === 'tv' ? !s.wall && !hideTV && sets?.console?.visible : objects[id]?.visible),
+        (id === 'tv'
+          ? !s.wall && !hideTV && sets?.[s.cart ? 'cart' : 'console']?.visible
+          : objects[id]?.visible),
     )
     const key = [
+      s.cart,
       s.cabinet,
       s.base,
       ...entries.map(([id, p]) => [id, objects[id]?.id, p.kind, p.w, p.d, p.h, p.x, p.y, p.z, p.a]),
@@ -274,7 +277,7 @@ function contacts(dims, objects, sets, rugs) {
     // Red records everything on the floor, green is furniture only.
     for (const rug of [true, false])
       for (const [id, p] of entries) {
-        const g = id === 'tv' ? sets.console : objects[id]
+        const g = id === 'tv' ? sets[s.cart ? 'cart' : 'console'] : objects[id]
         if (rugs.has(g) !== rug) continue
         let stamp = stamps.get(g)
         const size = [p.w, p.d, p.h, p.y, g.scale.x, g.scale.y, g.scale.z].join('/')

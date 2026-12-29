@@ -1,3 +1,4 @@
+import { centreFor } from './rolling.js'
 import { screenFrame, rad } from './study.mjs'
 import { cols, gridRows, analyse, screenSamples } from './sightlines.js'
 import { wallPose } from './mount.js'
@@ -112,7 +113,7 @@ export function lighting(
 // Compare without moving the actual layout. An angled mount has to extend
 // farther for a wider case, so each option gets its own screen plane.
 export function evaluate(s, panel, dims, light, solids) {
-  const centre = s.wall ? s.height : s.base + panel.lift + panel.h / 2
+  const centre = centreFor(s, panel)
   const state = { ...s, centre }
   let mountShifted = false
   if (s.wall && solids) {

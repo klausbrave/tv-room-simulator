@@ -1,3 +1,4 @@
+import { cartSpec } from './rolling.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { detail, glazing } from './detail.js'
@@ -233,7 +234,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
       for (let i = 0; i < 18; i++) {
         const f = i / 17
         const margin = 0.36 * f * f - 0.08
-        const w = Math.max(0.035, p.w + margin * 2),
+        const w = Math.max(0.035, (id === 'tv' && s.cart ? cartSpec.width : p.w) + margin * 2),
           d = Math.max(0.035, p.d + margin * 2)
         ctx.fillStyle = 'rgba(0,0,0,' + (1 - f) * 0.094 * (p.h > 0.45 ? 1 : 0.6) + ')'
         ctx.beginPath()

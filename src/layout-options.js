@@ -1,3 +1,4 @@
+import { cartHeight, cartSpec, cartWarning } from './rolling.js'
 import { imageRadius, analyse } from './sightlines.js'
 import { clamp, intersects, local, norm, span } from './study.mjs'
 import { walls } from './planner.js'
@@ -70,6 +71,9 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
   const { W, D, H } = dims
   const baseline = inspectOption(s, panel, dims, setting)
   const { stand, centre } = baseline.analysis.heights
+  const cart = mount === 'cart'
+  mount = mount === true || mount === 'wall'
+  const wheelCentre = cartHeight(Math.round(centre * 100) / 100)
   const base = clamp(Math.round(stand * 100) / 100, 0.32, 0.86)
   const height = clamp(
     Math.round(centre * 100) / 100,
@@ -77,7 +81,7 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
     Math.min(2.3, Math.floor((H - panel.h / 2 - 0.02) * 100) / 100),
   )
   const cabinet = [1.3, 1.6, 1.8, 1.9, 2.2].find((w) => w >= Math.max(panel.w, panel.footWidth))
-  const w = mount ? panel.w : cabinet
+  const w = mount ? panel.w : cart ? Math.max(panel.w, cartSpec.width) : cabinet
   const excluded = [],
     winners = []
   const focus = s.points[s.sofa]
@@ -88,7 +92,11 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
   for (const [side, label] of Object.entries(walls)) {
     const [lo, hi, a] = solids[side]
     const reject = (reason) => excluded.push(label + ' wall · ' + reason)
-    if (!mount && (!w || panel.footDepth > 0.42)) {
+    if (cart && cartWarning(s.size)) {
+      reject(cartWarning(s.size))
+      continue
+    }
+    if (!mount && !cart && (!w || panel.footDepth > 0.42)) {
       reject('check the console footprint')
       continue
     }
@@ -101,10 +109,10 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
       hasSeat = false
     for (const ratio of [0.5, 0, 1, 0.25, 0.75]) {
       const mid = lo + w / 2 + (hi - lo - w) * ratio
-      const inset = mount ? 0.042 : 0.27
+      const inset = mount ? 0.042 : cart ? cartSpec.depth / 2 + 0.06 : 0.27
       const x = side === 'back' || side === 'front' ? mid : side === 'left' ? inset : W - inset
       const z = side === 'left' || side === 'right' ? mid : side === 'back' ? inset : D - inset
-      const c = mount ? height : base + panel.lift + panel.h / 2
+      const c = mount ? height : cart ? wheelCentre : base + panel.lift + panel.h / 2
       const tv = {
         ...s.points.tv,
         x,
@@ -113,7 +121,7 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
         w,
         y: mount ? c - panel.h / 2 : 0,
         h: c + panel.h / 2,
-        d: mount ? 0.08 : 0.42,
+        d: mount ? 0.08 : cart ? cartSpec.depth : 0.42,
       }
       if (tv.h > H || !inside(tv, dims) || blockedDoors(tv, dims)) continue
       if (fixed.some(([id, p]) => !(move && id === s.sofa) && intersects(tv, p, 0))) continue
@@ -132,6 +140,8 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
           ...s,
           points: { ...s.points, tv, [s.sofa]: seat },
           wall: mount,
+          cart,
+          cartHeight: cart ? wheelCentre : s.cartHeight,
           // New positions are evaluated with the screen parallel to the wall.
           swivel: 0,
           tvTilt: 0,

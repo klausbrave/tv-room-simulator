@@ -6,6 +6,8 @@
 
 [![Where should the TV go? A screen on a wood console and two sofas in the sunlit lounge](public/preview.jpg)](https://klaus.co.nz/apps/tv-room-simulator/?layout=lounge&view=interior)
 
+[Try a rolling TV stand](https://klaus.co.nz/apps/tv-room-simulator/?layout=pair&support=cart&advance=30&view=seat&viewer=2). Choose **TV → Wheels** to move the screen forward or back in short steps and adjust the centre height. Switch to **Views** to see how the move affects other seats. The example uses the footprint of the [FITUEYES Eiffel V2 FT88](https://fitueyes.com/products/eiffel-v2-ft88-tv-stand?variant=41140399013949). The frame, shelves and panel offsets are illustrative. Check the actual height, load rating, mounting holes, brakes and tip protection with your TV fitted.
+
 Choose **Plan my room** on the TV tab to enter your measurements, or start with the furnished example. The planner runs in your browser. It has no account system or upload endpoint.
 
 [Walk inside the lounge](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=interior) · [Check a dark TV for reflections](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=television&picture=off) · [Lighting and render checks](docs/RENDERING.md)

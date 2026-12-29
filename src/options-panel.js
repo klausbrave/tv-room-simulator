@@ -1,3 +1,4 @@
+import { cartSpec, cartWarning } from './rolling.js'
 import { optionsForRoom, plugDistance, wallPoint } from './layout-options.js'
 import { plan } from './comparison.js'
 import { walls } from './planner.js'
@@ -43,7 +44,7 @@ export function bindOptions({
   dialog.innerHTML = `<div class="row"><h2 id="optionsTitle">Where should the TV go?</h2><button id="optionsClose">Done</button></div>
  <p id="choicesAbout"></p>
  <div class="choiceTools"><button id="changeDims">Dimensions</button><button id="changeSeats">Furniture</button><button id="changeSun">Sun &amp; shades</button><button id="changeScreen">Compare TVs</button></div>
- <div class="choiceOptions"><label>Try a TV<select id="tryMount"><option value="stand">On a stand</option><option value="wall">Wall mounted</option></select></label>
+ <div class="choiceOptions"><label>Try a TV<select id="tryMount"><option value="stand">On a console</option><option value="cart">On wheels</option><option value="wall">Wall mounted</option></select></label>
  <label>Seating<select id="tryMove"></select></label></div>
  <details id="socketBox"><summary>Power point <span id="socketStatus">· optional</span></summary>
  <div class="choiceOptions"><label>Wall<select id="socketWall"><option value="">Unmarked</option>${Object.entries(
@@ -117,20 +118,28 @@ export function bindOptions({
               '. '
             : '') +
           'Verify bracket, fixings and wall.'
-        : 'Console · ' +
-          length(s.cabinet) +
-          ' wide × ' +
-          length(0.42) +
-          ' deep × ' +
-          length(s.base) +
-          ' high. Feet span ' +
-          units.footprint(p.footWidth, p.footDepth) +
-          ' (rounded up).',
-      !s.wall && (s.cabinet < p.footWidth || p.footDepth > 0.42)
-        ? 'Warning · standard feet exceed console.'
-        : !s.wall && s.cabinet < p.w
-          ? 'Screen extends beyond the console.'
-          : '',
+        : s.cart
+          ? 'Rolling stand · ' +
+            units.dimensions(cartSpec.width, cartSpec.depth) +
+            ' base. Screen centre ' +
+            length(s.centre) +
+            ' above floor. Verify VESA offset, load and brakes.'
+          : 'Console · ' +
+            length(s.cabinet) +
+            ' wide × ' +
+            length(0.42) +
+            ' deep × ' +
+            length(s.base) +
+            ' high. Feet span ' +
+            units.footprint(p.footWidth, p.footDepth) +
+            ' (rounded up).',
+      s.cart
+        ? cartWarning(s.size)
+        : !s.wall && (s.cabinet < p.footWidth || p.footDepth > 0.42)
+          ? 'Warning · standard feet exceed console.'
+          : !s.wall && s.cabinet < p.w
+            ? 'Screen extends beyond the console.'
+            : '',
       'Eye-level target · centre ' +
         length(a.heights.centre) +
         ', console top ' +
@@ -209,10 +218,10 @@ export function bindOptions({
               : worst.reason)
           : 'All seats meet the targets'
         return `<article><div class="miniPlan">${map}</div><div class="choiceInfo">
-    <h3>${i ? walls[s.side] + ' wall' : 'Current layout'} · ${s.wall ? 'mount' : 'stand'}</h3>
+    <h3>${i ? walls[s.side] + ' wall' : 'Current layout'} · ${s.wall ? 'mount' : s.cart ? 'wheels' : 'console'}</h3>
     <b>${clear}/${n} clear · ${a.good}/${n} in range</b>
     <p>${weak}<br>${hits.exposed} with window paths · ${peak.count ? peak.percent + '% sunlit at ' + peak.time : 'no direct sun found'}<br>
-    ${s.wall ? 'Centre ' + length(s.centre) : 'Console ' + length(s.cabinet) + ' wide × ' + length(s.base) + ' high'}${dist === null ? '' : ' · ≥ ' + m(dist) + ' to power'}</p>
+    ${s.wall || s.cart ? 'Centre ' + length(s.centre) : 'Console ' + length(s.cabinet) + ' wide × ' + length(s.base) + ' high'}${dist === null ? '' : ' · ≥ ' + m(dist) + ' to power'}</p>
     <div class="choiceActions"><button data-note="${i}">Shopping note</button>${i ? '<button data-arrange="' + i + '">Try layout</button>' : ''}</div>
     </div></article>`
       })
@@ -268,7 +277,7 @@ export function bindOptions({
       dims,
       solids,
       setting,
-      $('tryMount').value === 'wall',
+      $('tryMount').value,
       $('tryMove').value === 'move',
     )
     list = [baseline, ...winners]
@@ -323,7 +332,7 @@ export function bindOptions({
       new Option('Move ' + label(s.sofa), 'move'),
       new Option('Keep seats fixed', 'keep'),
     )
-    $('tryMount').value = s.wall ? 'wall' : 'stand'
+    $('tryMount').value = s.wall ? 'wall' : s.cart ? 'cart' : 'stand'
     render()
     dialog.showModal()
     dialog.scrollTop = 0

@@ -88,6 +88,20 @@ import {
 import { pointerNDC, startLook, dragLook } from './pointer.mjs'
 import { groupLayout, groupExamples, fitAtAngle } from './sightlines.js'
 import { device, byModel, resizeTV } from './models.js'
+import {
+  roll,
+  travel as standTravel,
+  switchFloor,
+  floorSize,
+  cartHeight,
+  centreFor,
+  cartWarning,
+  cartLink,
+  supportCode,
+  heightKey,
+  cartSpec,
+} from './rolling.js'
+import { rollingModel } from './cart-model.js'
 import { gathering, gatherings, hostLayout } from './gatherings.js'
 import { bindComparison } from './comparison.js'
 import { viewingPanel, drawViews } from './sight-panel.js'
@@ -184,6 +198,8 @@ const defaults = {
   gap: 2.06,
   forward: 0.12,
   wall: false,
+  cart: false,
+  cartHeight: cartSpec.centre,
   swivel: 0,
   tvTilt: 0,
   side: 'left',
@@ -235,7 +251,12 @@ export async function start() {
     wallMid = (wallStart + wallEnd) / 2
   const { model, ceiling, sets, objects } = await loadRoom()
   const spec = () => device(s, kit.specs),
-    screenKey = () => (s.wall ? 'wall' : 'pedestal')
+    screenKey = () => (s.wall || s.cart ? 'wall' : 'pedestal')
+  function optionSpec(n) {
+    const alternate = { model: s.model }
+    resizeTV(alternate, n)
+    return device(alternate, kit.specs)
+  }
   const orig = clone(defaults)
   orig.points.tv = { x: 0.27, z: 1.77, a: 90, w: 1.6, h: 1, d: 0.42, y: 0, ...room.tv }
   for (const { id, label, w, h, d, x, y, z, a, hide = false } of pieces) {
@@ -361,6 +382,8 @@ export async function start() {
     restoreSeating(a, v, originalSeats, W, D)
     for (const k of ['size', 'wall', 'side', 'sofa', 'selected']) a[k] = v[k]
     if (v.wall) Object.assign(a, readAim(v))
+    a.cart = !v.wall && v.cart === true
+    a.cartHeight = cartHeight(v.cartHeight)
     if (byModel(v.model)?.diagonal === a.size) a.model = v.model
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
@@ -413,6 +436,7 @@ export async function start() {
   if (sizes.includes(+query.get('size'))) {
     resizeTV(s, +query.get('size'))
   }
+  const cartStudy = cartLink(s, query, spec(), W, D)
   const studyLight = readLightStudy(query)
   if (studyLight) {
     s.roomLights = studyLight.roomLights ?? s.roomLights
@@ -670,6 +694,7 @@ export async function start() {
   controls.maxZoom = 45
   controls.zoomToCursor = true
   controls.addEventListener('change', schedule)
+  const syncCart = rollingModel(sets)
   scene.add(model, ceiling, ...Object.values(sets))
   for (const [id, n] of Object.entries(objects)) n.userData.move = id
   for (const n of Object.values(sets)) n.userData.move = 'tv'
@@ -861,6 +886,7 @@ export async function start() {
   const sound = soundScene(scene, W, D),
     playing = player(sets, schedule)
   function heightLimits() {
+    if (s.cart) return [cartSpec.min * 100, cartSpec.max * 100].map(Math.round)
     if (!s.wall) return [32, 86]
     // Keep the centre fixed when tilting. The 2 cm allowance covers the
     // swept rear edge at either limit for every supported panel size.
@@ -877,12 +903,13 @@ export async function start() {
       const [low, high] = heightLimits()
       s.height = clamp(s.height, low / 100, high / 100)
     }
-    s.centre = s.wall ? s.height : s.base + sp.lift + sp.h / 2
+    if (s.cart) s.cartHeight = cartHeight(s.cartHeight)
+    s.centre = centreFor(s, sp)
     s.offset = seatOffset(P(s.sofa), s.seat)
     if (s.wall) {
       Object.assign(t, wallPose(s, sp, dims, solids[s.side], wallChange))
     } else {
-      Object.assign(t, { w: Math.max(s.cabinet, sp.w), d: 0.42, h: s.centre + sp.h / 2, y: 0 })
+      Object.assign(t, { ...floorSize(s, sp.w), h: s.centre + sp.h / 2, y: 0 })
       constrain(t, W, D)
     }
   }
@@ -943,8 +970,17 @@ export async function start() {
     }
     const t = tv()
     for (const [id, o] of Object.entries(sets)) {
+      if (id === 'cart') {
+        o.visible = !!s.cart
+        if (o.visible) {
+          o.position.set(t.x, 0, t.z)
+          o.rotation.set(0, t.a * rad, 0)
+          syncCart(s, spec())
+        }
+        continue
+      }
       const stand = id === 'console'
-      o.visible = stand ? !s.wall : id === screenKey()
+      o.visible = stand ? !s.wall && !s.cart : id === screenKey()
       const sp = spec(),
         scale = sp.h / kit.specs[65].h
       if (id === 'pedestal') fitFeet(sp, scale)
@@ -954,7 +990,7 @@ export async function start() {
         t.z,
       )
       o.scale.set(stand ? s.cabinet / 1.6 : sp.w / kit.specs[65].w, stand ? s.base / 0.5 : scale, 1)
-      if (id === 'wall' && s.wall) {
+      if (id === 'wall' && (s.wall || s.cart)) {
         const face = screenFrame(s)
         o.rotation.set(face.pitch, t.a * rad, 0, 'YXZ')
         // The GLB origin is on its bottom rail, behind the image plane.
@@ -1335,8 +1371,8 @@ export async function start() {
         '" stroke="white" stroke-width="2"/>')
     if (mode === 'seat') {
       const n = compareSize,
-        sp = kit.specs[n],
-        z = s.wall ? s.height : s.base + sp.lift + sp.h / 2
+        sp = optionSpec(n),
+        z = centreFor(s, sp)
       const compareFace = screenFrame(
         { ...s, centre: z },
         s.wall ? wallPose(s, sp, dims, solids[s.side]) : t,
@@ -1648,9 +1684,10 @@ export async function start() {
       )
         issues.push(label(a) + ' near doorway')
     }
-    if (!s.wall && sp.footWidth > s.cabinet)
+    if (s.cart && cartWarning(s.size)) issues.push(cartWarning(s.size))
+    if (!s.wall && !s.cart && sp.footWidth > s.cabinet)
       issues.push('TV feet are wider than the console. Choose a wider console.')
-    else if (!s.wall && sp.w > s.cabinet) issues.push('Screen overhangs the console')
+    else if (!s.wall && !s.cart && sp.w > s.cabinet) issues.push('Screen overhangs the console')
     if (t.h > H || t.y < 0) issues.push('Check vertical clearance')
     if (!social && m.behind) issues.unshift('You are behind the screen. Rotate or move the TV')
     if (!social && m.turn > 70) issues.unshift('Seat faces away from the screen. Rotate the seat')
@@ -1678,7 +1715,7 @@ export async function start() {
         (gap < 0
           ? 'is about ' + units.space(-gap) + ' wider than the modelled wall.'
           : 'leaves ' + units.length(gap / 2, 1) + ' per side if centred.') +
-        (!s.wall && s.cabinet > wallWidth
+        (!s.wall && !s.cart && s.cabinet > wallWidth
           ? ' Console is ' + units.space(s.cabinet - wallWidth) + ' too wide.'
           : '')
       fit.querySelector('span').textContent =
@@ -1729,14 +1766,20 @@ export async function start() {
             ' mm · estimated ' +
             units.length(mountShape(s, sp).toFace, 1) +
             ' to face'
-          : units.dimensions(s.cabinet, 0.42) +
-            ' oak console · ' +
-            units.weight(sp.weight) +
-            ' TV<br>' +
-            units.dimensions(sp.footWidth, sp.footDepth) +
-            ' base · ' +
-            units.length(sp.lift, 1) +
-            ' lift')
+          : s.cart
+            ? 'VESA ' +
+              sp.vesa +
+              ' mm · ' +
+              units.dimensions(cartSpec.width, cartSpec.depth) +
+              ' rolling base'
+            : units.dimensions(s.cabinet, 0.42) +
+              ' oak console · ' +
+              units.weight(sp.weight) +
+              ' TV<br>' +
+              units.dimensions(sp.footWidth, sp.footDepth) +
+              ' base · ' +
+              units.length(sp.lift, 1) +
+              ' lift')
     movementHint()
     const y = (h) => 92 - h * 33
     const b = s.centre - (sp.h * face.up[1]) / 2,
@@ -1794,7 +1837,7 @@ export async function start() {
       '<table><tr><th>Panel</th><th>Angle here</th><th>30°</th><th>40°</th></tr>' +
       sizes
         .map((n) => {
-          const spec = n === s.size ? device(s, kit.specs) : kit.specs[n],
+          const spec = optionSpec(n),
             q = sight(s, p, s.wall ? wallPose(s, spec, dims, solids[s.side]) : t, spec)
           const field = q.behind ? '—' : angle(q.fov)
           if ($('angle' + n)) $('angle' + n).textContent = field + ' view'
@@ -1905,7 +1948,7 @@ export async function start() {
       ['tab', tab],
       ['size', s.size],
       ['seat', s.seat],
-      ['wall', +s.wall],
+      ['wall', supportCode(s)],
     ])
       for (const b of all('[data-' + id + ']'))
         b.setAttribute('aria-pressed', String(b.dataset[id] === String(attr)))
@@ -1937,7 +1980,25 @@ export async function start() {
             ' from wall. Check arm reach and clearance.'
           : 'Try an adjustable wall mount.'
     }
-    $('cabinet').hidden = s.wall
+    $('cabinet').hidden = s.wall || !!s.cart
+    $('cartPanel').hidden = !s.cart
+    if (s.cart) {
+      const [gap] = standTravel(tv(), W, D)
+      const [back, front] = standTravel(tv(), W, D, s.points)
+      $('cartSummary').textContent =
+        units.dimensions(cartSpec.width, cartSpec.depth) +
+        ' base · ' +
+        units.length(gap) +
+        ' to wall behind'
+      for (const [id, limit, text] of [
+        ['backCart', back, 'Back'],
+        ['forwardCart', front, 'Forward'],
+      ]) {
+        const b = $(id)
+        b.disabled = limit < 0.001
+        b.textContent = text + (b.disabled ? '' : ' ' + units.length(Math.min(0.1, limit), 1))
+      }
+    }
     $('consoleWidth').value = String(s.cabinet)
     $('setup').hidden = tab !== 'setup'
     $('guide').hidden = !['feng', 'vastu'].includes(tab)
@@ -1971,8 +2032,8 @@ export async function start() {
     $('look').hidden = $('versus').hidden = mode !== 'seat'
     $('versus').setAttribute('aria-pressed', String(versus))
     $('look').textContent = straight ? 'Look at TV' : 'Look straight'
-    $('labelHeight').textContent = s.wall ? 'Screen centre' : 'Console height'
-    const height = s.wall ? s.height : s.base
+    $('labelHeight').textContent = s.wall || s.cart ? 'Screen centre' : 'Console height'
+    const height = s[heightKey(s)]
     $('heightVal').textContent = lengthSlider(
       $('height2'),
       height,
@@ -2018,6 +2079,7 @@ export async function start() {
     const overrides = studyLight
       ? ['layout', 'size', 'lamps', 'brightness', 'shades']
       : ['layout', 'size']
+    if (cartStudy) overrides.push('support', 'advance', 'centre')
     if (
       storeOK &&
       (overrides.some((key) => query.has(key)) || query.get('view') === 'chair') &&
@@ -2075,7 +2137,8 @@ export async function start() {
   }
   $('level').onclick = () =>
     act(() => {
-      if (s.wall) s.height = s.eye
+      if (s.cart) s.cartHeight = cartHeight(s.eye)
+      else if (s.wall) s.height = s.eye
       else s.base = clamp(Math.round((s.eye - spec().lift - spec().h / 2) * 100) / 100, 0.32, 0.86)
     })
   for (const target of [30, 40])
@@ -2539,27 +2602,42 @@ export async function start() {
       editStart = null
     }
   }
+  $('cartSpec').href = cartSpec.source
+  for (const [id, step] of [
+    ['backCart', -0.1],
+    ['forwardCart', 0.1],
+  ])
+    $(id).onclick = () =>
+      act(() => {
+        if (!s.cart) return
+        s.selected = 'tv'
+        roll(tv(), step, W, D, s.points)
+      })
   for (const b of all('[data-wall]'))
     b.onclick = () =>
       act(() => {
-        const will = b.dataset.wall === '1'
+        const next = b.dataset.wall
         s.selected = 'tv'
-        if (will === s.wall) return
-        s.wall = will
-        if (s.wall) {
+        if (next === supportCode(s)) return
+        if (next === '1') {
+          s.wall = true
+          s.cart = false
           const t = tv()
           s.side = Object.entries({ back: t.z, right: W - t.x, left: t.x, front: D - t.z }).sort(
             (a, b) => a[1] - b[1],
           )[0][0]
           align()
         } else {
-          const t = tv()
-          t.a = mountBearing[s.side]
-          if (s.swivel || s.tvTilt) {
-            Object.assign(s, { swivel: 0, tvTilt: 0 })
-            Object.assign(t, wallPose(s, spec(), dims, solids[s.side]))
+          if (s.wall) {
+            const t = tv()
+            t.a = mountBearing[s.side]
+            if (s.swivel || s.tvTilt) {
+              Object.assign(s, { swivel: 0, tvTilt: 0 })
+              Object.assign(t, wallPose(s, spec(), dims, solids[s.side]))
+            }
+            ;[t.x, t.z] = local(t, 0, 0.24)
           }
-          ;[t.x, t.z] = local(t, 0, 0.24)
+          switchFloor(s, next === '2', spec(), W, D)
         }
       })
   for (const b of all('[data-seat]'))
@@ -2644,7 +2722,8 @@ export async function start() {
       if (occasion) {
         for (const k of ['north', 'freeEye', 'aisle', 'finishes']) s[k] = before[k]
         if (gathering(before.preset))
-          for (const k of ['size', 'base', 'model', 'cabinet']) s[k] = before[k]
+          for (const k of ['size', 'base', 'model', 'cabinet', 'cart', 'cartHeight'])
+            s[k] = before[k]
         return
       }
       for (const k of [
@@ -2764,7 +2843,7 @@ export async function start() {
     },
     north: (n) => (s.north = n),
     aisle: (n) => (s.aisle = n),
-    height2: (n) => (s[s.wall ? 'height' : 'base'] = n),
+    height2: (n) => (s[heightKey(s)] = n),
   })) {
     $(id).oninput = () => {
       editStart ??= clone(s)
@@ -3260,7 +3339,7 @@ export async function start() {
         (v
           ? v.size +
             '″ ' +
-            (v.wall ? 'wall' : 'console') +
+            (v.wall ? 'wall' : v.cart ? 'wheels' : 'console') +
             ' · ' +
             distanceText(sight(v, v.points[v.sofa], v.points.tv, device(v, kit.specs)).dist)
           : 'Empty')

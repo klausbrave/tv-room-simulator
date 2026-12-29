@@ -277,7 +277,14 @@
           <div class="rule"></div>
           <h2>Placement</h2>
           <div id="mount" class="seg">
-            <button data-wall="0">On a stand</button><button data-wall="1">Wall mount</button>
+            <button data-wall="0">Console</button><button data-wall="2">Wheels</button><button data-wall="1">Wall</button>
+          </div>
+          <div id="cartPanel" hidden>
+            <div id="cartSummary" aria-live="polite"></div>
+            <div class="row">
+              <button id="backCart"></button><button id="forwardCart"></button>
+            </div>
+            <small><a id="cartSpec" target="_blank" rel="noreferrer">FT88 example ↗</a> · Estimated screen height. Check VESA offsets, load and brakes before buying.</small>
           </div>
           <div id="cabinet" class="row">
             <label for="consoleWidth">Console width</label

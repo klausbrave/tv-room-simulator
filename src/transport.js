@@ -1,3 +1,4 @@
+import { cartSpec } from './rolling.js'
 // Metres, linear RGB. Project a diffuse light field onto a regular grid so the
 // live camera, glass, and mirror can all query the same lighting. Geometry for
 // the diffuse pass is deliberately coarser than the rasterised primary scene.
@@ -53,7 +54,10 @@ export function volumes(points, showTV = true, state) {
     } else if (key === 'tv') {
       const top = state?.base || 0.45,
         mounted = state?.wall
-      if (!mounted) box(state?.cabinet || w, top, d, top / 2, 0, [0.32, 0.132, 0.065])
+      if (state?.cart) {
+        box(cartSpec.width, 0.045, d, 0.125, 0, [0.2, 0.092, 0.045])
+        box(0.39, 0.76, 0.046, 0.47, -0.22)
+      } else if (!mounted) box(state?.cabinet || w, top, d, top / 2, 0, [0.32, 0.132, 0.065])
       const height = mounted
         ? h - p.y
         : state?.centre

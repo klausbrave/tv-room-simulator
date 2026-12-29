@@ -1,3 +1,4 @@
+import { cartSpec } from './rolling.js'
 import * as T from 'three'
 import { local, rad, clamp } from './study.mjs'
 import { arrivals, stereo } from './geometry.js'
@@ -103,8 +104,10 @@ export function soundScene(scene, W, D) {
     const t = s.points.tv
     const active = s.audio !== 'off'
     bar.visible = s.audio === 'bar'
-    const h = s.wall ? Math.max(0.06, t.y - 0.092) : s.base + 0.032
-    const q = local(t, 0, s.wall ? 0.068 : 0.154)
+    // The tapered shelf only has room for a compact soundbar between the rails.
+    bar.scale.x = s.cart ? 0.44 / 0.98 : 1
+    const h = s.wall ? Math.max(0.06, t.y - 0.092) : (s.cart ? cartSpec.shelf : s.base) + 0.032
+    const q = local(t, 0, s.wall ? 0.068 : s.cart ? -0.07 : 0.154)
     bar.position.copy(pt(q, h))
     bar.rotation.y = t.a * rad
     waves.visible = active && s.waves
@@ -159,10 +162,14 @@ export function soundScene(scene, W, D) {
       )
     })
     $('arrival').innerHTML =
-      '<table><tr><th>Source</th><th>Direct</th><th>First echo</th></tr>' + rows.join('') + '</table>'
+      '<table><tr><th>Source</th><th>Direct</th><th>First echo</th></tr>' +
+      rows.join('') +
+      '</table>'
     $('balance').textContent =
       src.length === 2
-        ? 'Left / right arrival difference · ' + Math.abs(messages[0] - messages[1]).toFixed(1) + ' ms'
+        ? 'Left / right arrival difference · ' +
+          Math.abs(messages[0] - messages[1]).toFixed(1) +
+          ' ms'
         : 'Measured from the middle of the bar to your selected seat.'
     period = Math.hypot(W, D) * 1.15
     timeOrigin = performance.now()

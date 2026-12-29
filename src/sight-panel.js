@@ -1,3 +1,4 @@
+import { heightKey, supportCode } from './rolling.js'
 import {
   analyse,
   grades,
@@ -52,7 +53,7 @@ function sideProfile(s, r, panel) {
   <path d="M13 ${eye + 7}V${seat + 4}H40 M16 ${seat + 4}V98 M37 ${seat + 4}V98" fill="none" stroke="#728094" stroke-width="4" stroke-linecap="round"/>
   <path d="M24 ${eye + 6} V${seat - 3} H43 L47 98 h5" stroke="#27354e" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
   <circle cx="24" cy="${eye}" r="6" fill="#27354e"/><circle cx="${x0}" cy="${eye}" r="2.5" fill="${color}" stroke="white"/>
-  ${s.wall ? `<path d="M${x + Math.max(4, scale * mountShape(s, panel).toFace)} ${y(h) - 5}V101" stroke="#adbac6" stroke-width="3"/>` : `<path d="M${x} ${y(low)}V${y(s.base)}" stroke="#222e46" stroke-width="4"/><rect x="${x - 9}" y="${y(s.base)}" height="${s.base * scale}" width="18" fill="#c29b6b"/>`}
+  ${s.wall ? `<path d="M${x + Math.max(4, scale * mountShape(s, panel).toFace)} ${y(h) - 5}V101" stroke="#adbac6" stroke-width="3"/>` : s.cart ? `<path d="M${x} ${centre}h6V85l-12 13h13l-1-13" stroke="#3e4659" stroke-width="2.5" fill="none"/><g fill="#222e46"><circle cx="${x + 7}" cy="99" r="2"/><circle cx="${x - 6}" cy="99" r="2"/></g>` : `<path d="M${x} ${y(low)}V${y(s.base)}" stroke="#222e46" stroke-width="4"/><rect x="${x - 9}" y="${y(s.base)}" height="${s.base * scale}" width="18" fill="#c29b6b"/>`}
   <path d="M${x - lean} ${y(h)}L${x + lean} ${y(low)}" stroke="#1d3047" stroke-width="5" stroke-linecap="round"/>
   <circle cx="${x}" cy="${centre}" r="3.4" fill="${color}" stroke="white"/>
   <text x="${x + 10}" y="${centre + 4}" font-weight="750">${length(s.centre)}</text>
@@ -227,7 +228,7 @@ export function viewingPanel({
   </div>
   <div class="mountCard">
     <div class="study-head"><h2>TV height</h2><button id="applyGroup">Match eyes</button></div>
-    <div class="seg"><button data-mount="0">On console</button><button data-mount="1">Wall mount</button></div>
+    <div class="seg"><button data-mount="0">Console</button><button data-mount="2">Wheels</button><button data-mount="1">Wall</button></div>
     <div id="viewProfile"></div>
     <div class="idealLabel">Suggested heights from the floor</div><div id="heightGuide"></div>
     <div class="study-head"><label id="mountLabel" for="mountSlider"></label><strong id="mountValue"></strong></div>
@@ -309,9 +310,9 @@ export function viewingPanel({
   }
   $('applyGroup').onclick = () => {
     const s = state(),
-      target = s.wall ? data.heights.centre : data.heights.stand
+      target = s.wall || s.cart ? data.heights.centre : data.heights.stand
     act(() => {
-      s[s.wall ? 'height' : 'base'] = clamp(target * 100, ...limit()) / 100
+      s[heightKey(s)] = clamp(target * 100, ...limit()) / 100
     })
   }
   $('improve').onclick = () => {
@@ -350,7 +351,7 @@ export function viewingPanel({
   $('mountSlider').oninput = (e) =>
     change(() => {
       const s = state()
-      s[s.wall ? 'height' : 'base'] = readSlider(e.target)
+      s[heightKey(s)] = readSlider(e.target)
     })
   $('eyeSlider').oninput = (e) =>
     change(() => {
@@ -486,13 +487,13 @@ export function viewingPanel({
       (r.block.covered ? 'Obstruction at ' + label(r.block.blocker) + '. ' : '') + advice(r, spec),
     )
     for (const b of panel.querySelectorAll('[data-mount]'))
-      b.setAttribute('aria-pressed', String(!!+b.dataset.mount === s.wall))
+      b.setAttribute('aria-pressed', String(b.dataset.mount === supportCode(s)))
     const [min, max] = limit(),
-      hgt = s.wall ? s.height : s.base
+      hgt = s[heightKey(s)]
     fill('eyeReading', lengthSlider($('eyeSlider'), r.eye, length(r.eye)))
-    fill('mountLabel', s.wall ? 'Centre above floor' : 'Console top')
+    fill('mountLabel', s.wall || s.cart ? 'Centre above floor' : 'Console top')
     fill('mountValue', lengthSlider($('mountSlider'), hgt, heightText(hgt), min, max))
-    const setHeight = s.wall ? h.centre : h.stand,
+    const setHeight = s.wall || s.cart ? h.centre : h.stand,
       can = setHeight >= min / 100 && setHeight <= max / 100
     $('applyGroup').disabled = !can
     fill('applyGroup', can ? 'Match eyes' : 'Outside range')
@@ -512,9 +513,7 @@ export function viewingPanel({
         heightText(h.centre) +
         ' · Current TV centre ' +
         heightText(s.centre) +
-        '. Feet add ' +
-        heightText(spec.lift) +
-        '.' +
+        (s.cart ? '. Verify the bracket offset.' : '. Feet add ' + heightText(spec.lift) + '.') +
         (can ? '' : ' Target is outside the adjustable range.'),
     )
     $('makerTip').innerHTML =

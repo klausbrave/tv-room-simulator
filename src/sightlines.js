@@ -108,6 +108,7 @@ export function groupLayout(s, count = 8, name = 'audience') {
   Object.assign(s, {
     size,
     wall: false,
+    cart: false,
     swivel: 0,
     tvTilt: 0,
     base,

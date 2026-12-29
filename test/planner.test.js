@@ -136,6 +136,15 @@ test('Reject impossible openings, report a door conflict and estimate the socket
     assert.equal(blockedDoors(w.state.points.tv, dims), false)
     assert.equal(w.analysis.rows.length, 3)
   }
+  const rolling = optionsForRoom(s, panel(77), dims, walls, { d, closed: [] }, 'cart', true)
+  assert.ok(rolling.winners.length >= 2)
+  for (const { state } of rolling.winners) {
+    assert.equal(state.wall, false)
+    assert.equal(state.cart, true)
+    assert.equal(state.centre, state.cartHeight)
+    assert.equal(state.points.tv.d, 0.578)
+    assert.equal(blockedDoors(state.points.tv, dims), false)
+  }
   assert.deepEqual(s, original)
 })
 test('Soft finishes change midband decay and a rug cannot cover more than the free floor', () => {

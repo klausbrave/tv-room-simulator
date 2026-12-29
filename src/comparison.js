@@ -1,3 +1,4 @@
+import { floorSize, cartWarning } from './rolling.js'
 import { byModel, models, asOf, bench } from './models.js'
 import { evaluate } from './daylight.js'
 import { mountShape } from './mount.js'
@@ -114,12 +115,13 @@ function fitNote(result, dims, solids) {
     if (result.mountShifted || along - width / 2 < lo - 1e-7 || along + width / 2 > hi + 1e-7)
       return 'Applying this TV shifts the mount along the wall.'
   } else {
-    const test = { ...tv, w: Math.max(s.cabinet, p.w) }
+    const test = { ...tv, ...floorSize(s, p.w) }
     if (
       span(test, [1, 0]) > Math.min(tv.x, dims.W - tv.x) + 1e-5 ||
       span(test, [0, 1]) > Math.min(tv.z, dims.D - tv.z) + 1e-5
     )
-      return 'Applying this size shifts the console.'
+      return 'Applying this size shifts the TV.'
+    if (s.cart) return cartWarning(s.size)
     if (p.footWidth > s.cabinet) return 'Standard feet wider than console.'
     if (p.w > s.cabinet) return 'Screen wider than console.'
   }

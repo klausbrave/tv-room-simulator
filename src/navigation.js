@@ -1,3 +1,4 @@
+import { cartSpec } from './rolling.js'
 import { MathUtils, Vector3 } from 'three'
 
 // In YXZ order, yaw alone gives a level walking direction even at a steep pitch.
@@ -37,7 +38,8 @@ export function walkObstacles(state, panel, showTV = true) {
     if (p.hide || p.h < 0.04) continue
     if (id !== 'tv') add(p)
     else if (showTV) {
-      if (!state.wall) add(p, state.cabinet, state.base, 0.42, 0)
+      if (state.cart) add(p, cartSpec.width, state.centre, cartSpec.depth, 0)
+      else if (!state.wall) add(p, state.cabinet, state.base, 0.42, 0)
       if (state.wall && state.tvTilt) add(p, panel.w, p.h - p.y, p.d, p.y)
       else add(p, panel.w, panel.h, 0.09, state.centre - panel.h / 2)
     }

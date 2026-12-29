@@ -449,6 +449,24 @@ h2 {
 .row > button {
   flex: 1;
 }
+#cartPanel {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#cartPanel .row {
+  margin: 7px 0;
+}
+#cartPanel small {
+  display: block;
+  font-size: 12px;
+  color: #53617b;
+}
+#mount button,
+[data-mount],
+#cartPanel button {
+  padding-inline: 4px;
+}
 #sizes2 button {
   font-size: 25px;
   letter-spacing: -0.8px;
