@@ -36,6 +36,12 @@ Enter room dimensions and openings in metres or the two feet and inches boxes. A
 
 See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/REVIEW.md).
 
+### Mark out a TV on your wall
+
+[Measure the 65″ LG C6](https://klaus.co.nz/apps/tv-room-simulator/?layout=pair&size=65&view=measure) or pick any size and model in **TV**. Width and height include the frame and exclude the stand. Choose **Measure** to see where to tape the bottom, centre and top for your console, wheeled stand or wall mount. **Check a space** compares the available width and height against the TV, optionally including its own stand. Leave room for cables and ventilation as specified by the manufacturer.
+
+In the sample lounge, **Room → Wall art** lets you set the centre of the frames to your eye level, restore their original heights or clear the walls. Frames that would overlap the TV are set aside.
+
 ### Test the light in a room
 
 [Stand facing north at solar noon](https://klaus.co.nz/apps/tv-room-simulator/?layout=original&view=sun&camera=north&time=noon). In this example the heat pump and corner doors are on the north wall, on the right of the plan. The compass shows the direction you face, or the direction at the top of the floor plan. Red points north. The gold dot marks the sun while it is above the horizon. **Face north** returns you to a north-facing view.

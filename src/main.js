@@ -104,6 +104,8 @@ import {
 import { rollingModel } from './cart-model.js'
 import { gathering, gatherings, hostLayout } from './gatherings.js'
 import { bindComparison } from './comparison.js'
+import { bindTape } from './tape-panel.js'
+import { artIds, artSettings, setAside } from './wall-art.js'
 import { viewingPanel, drawViews } from './sight-panel.js'
 import { player } from './player.js'
 createIcons({
@@ -297,6 +299,7 @@ export async function start() {
       p = a.points
     if (!demo) return a
     a.preset = name
+    Object.assign(a, artSettings(a))
     if (gathering(name)) return hostLayout(a, name, dims)
     const move = (id, x, z, yaw) => Object.assign(p[id], { x, z, a: yaw, hide: false })
     const hide = (...ids) => ids.forEach((id) => (p[id].hide = true))
@@ -386,6 +389,7 @@ export async function start() {
     a.cartHeight = cartHeight(v.cartHeight)
     if (byModel(v.model)?.diagonal === a.size) a.model = v.model
     if ([...$('preset').options].some((o) => o.value === v.preset)) a.preset = v.preset
+    if (demo) Object.assign(a, artSettings({ ...v, preset: a.preset }))
     if (['pair', 'bar'].includes(v.audio)) a.audio = v.audio
     a.finishes = finishes(v.finishes ?? {}, W * D)
     if (Array.isArray(v.coverings)) a.coverings = coveringsFor(dims, v.coverings)
@@ -800,6 +804,43 @@ export async function start() {
   const reflect = lookingGlass({ scene, renderer, objects, sets, schedule, sun })
   const look = { bounce: true, styled: true, picture: true, quality: 'balanced' }
   const dress = roomDetails({ objects, dims, ceiling, demo, look })
+  const pictures = new Map()
+  if (demo) {
+    $('artPanel').hidden = false
+    for (const id of artIds) {
+      // The public and private scenes use different parents and scales.
+      // Move the whole glazed frame by the desired distance in world space.
+      const obj = objects[id]
+      if (!obj) continue
+      obj.updateWorldMatrix(true, true)
+      const box = new T.Box3().setFromObject(obj, true)
+      const centre = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3())
+      const side = obj.userData.side, lateral = side === 'left' || side === 'right'
+      const up = obj.parent.worldToLocal(new T.Vector3(0, 1, 0))
+        .sub(obj.parent.worldToLocal(new T.Vector3()))
+      pictures.set(id, {
+        side, at: lateral ? centre.z : centre.x, w: lateral ? size.z : size.x, h: size.y,
+        height: centre.y, start: obj.position.clone(), up,
+      })
+    }
+  }
+  function hangPictures() {
+    if (!demo) return
+    const reasons = new Set()
+    let visible = 0
+    for (const [id, frame] of pictures) {
+      const y = s.artMode === 'eye' ? s.artHeight : frame.height
+      objects[id].position.copy(frame.start).addScaledVector(frame.up, y - frame.height)
+      const reason = setAside(frame, y, s, dims, spec(), !tour || showTV)
+      frame.hidden = s.artMode === 'clear' || !!reason
+      if (reason) reasons.add(reason)
+      if (!frame.hidden) visible++
+    }
+    $('artStatus').textContent = s.artMode === 'clear' ? 'All pictures set aside.' :
+      visible === pictures.size ? 'All pictures shown.' :
+      visible + ' of ' + pictures.size + ' shown. The rest would overlap ' +
+        new Intl.ListFormat('en', {type:'disjunction'}).format([...reasons]) + '.'
+  }
   const illuminate = roomRadiance({
     scene,
     sun,
@@ -998,6 +1039,7 @@ export async function start() {
       } else o.rotation.set(0, t.a * rad, 0)
     }
     syncConsole(s, spec())
+    hangPictures()
     visible = keys.filter((k) => !P(k).hide && P(k).h > 0.04)
     metrics = sight(s, P(s.sofa), t, spec())
     if (mode === 'walk') barriers = walkObstacles(s, spec(), !tour || showTV)
@@ -1150,18 +1192,7 @@ export async function start() {
     for (const [k, o] of Object.entries(objects)) {
       const u = o.userData
       if (u.side && !P(k)) o.visible = !cut[u.side]
-      // Clear the print from the TV wall in the two furnished presets.
-      // The original arrangement retains it at the photographed height.
-      if (k === 'autumn' && (acrossRoom() || (gathering(s.preset) && artInWay(k))))
-        o.visible = false
-      if (
-        demo &&
-        s.wall &&
-        (!tour || showTV) &&
-        ['canvas', 'autumn', 'runner-art', 'landscape'].includes(k) &&
-        artInWay(k)
-      )
-        o.visible = false
+      if (pictures.get(k)?.hidden) o.visible = false
       if (k === 'mirror' && demo)
         o.visible =
           !P(k).hide && (!cut.right || mode === '2d' || s.selected === k || P(k).x < W - 0.23)
@@ -1603,23 +1634,6 @@ export async function start() {
   function fitsWall() {
     return (s.wall ? mountShape(s, spec()).width : tv().w) <= wallWidth
   }
-  function artInWay(id) {
-    const bounds = {
-      autumn: ['left', 2.048, 0.33, 1.33, 2.13],
-      canvas: ['back', 1.488, 0.26, 1.93, 2.57],
-      'runner-art': ['front', 4.28, 0.3, 2.105, 2.585],
-      landscape: ['front', 2.722, 0.205, 1.702, 2.034],
-    }
-    const [side, at, half, y0, y1] = bounds[id]
-    const screen = tv()
-    const along = side === 'left' ? screen.z : screen.x
-    return (
-      s.side === side &&
-      Math.abs(along - at) < screen.w * 0.5 + half &&
-      screen.h > y0 &&
-      screen.y < y1
-    )
-  }
   function report() {
     const p = P(s.sofa),
       m = metrics,
@@ -1644,10 +1658,6 @@ export async function start() {
         if (hi - lo < required && (!demo || s.side !== 'front'))
           issues.push('Panel exceeds the solid wall section by ' + units.space(required - hi + lo))
         if (demo) {
-          if (['autumn', 'canvas', 'runner-art', 'landscape'].some(artInWay))
-            issues.push(
-              'Move the framed picture before mounting here. It is hidden in this preview.',
-            )
           if (s.side === 'left' && Math.abs(u.z - 3.216) < u.w / 2 + 0.106 && u.h > 1.55)
             issues.push('Check wall light clearance')
           if (s.side === 'right' && u.h > 1.91) issues.push('Check heat pump clearance')
@@ -1748,12 +1758,7 @@ export async function start() {
       )
       .join('')
     $('allSizes').value = s.size
-    $('spec').textContent = sp.link
-      ? (sp.brand || 'Samsung') + ' ' + sp.series + ' ↗'
-      : '16∶9 estimate'
-    if (sp.link) $('spec').href = sp.link
-    else $('spec').removeAttribute('href')
-    $('physical').textContent = units.dimensions(sp.w, sp.h)
+    tape.update()
     $('hardware').innerHTML = !sp.link
       ? 'Approximate dimensions with a small bezel. Check the foot, VESA pattern and cabinet size for your model.'
       : sp.model +
@@ -2041,6 +2046,11 @@ export async function start() {
       ...heightLimits(),
     )
     $('eyeVal').textContent = lengthSlider($('eye'), s.eye, units.length(s.eye))
+    if (demo) {
+      $('artMode').value = s.artMode
+      $('artAdjust').hidden = s.artMode !== 'eye'
+      $('artHeightVal').textContent = lengthSlider($('artHeight'), s.artHeight, units.length(s.artHeight))
+    }
     $('aisleVal').textContent = lengthSlider($('aisle'), s.aisle, units.length(s.aisle))
     $('north').value = s.north
     $('northVal').textContent = s.north + '°'
@@ -2082,13 +2092,13 @@ export async function start() {
     if (cartStudy) overrides.push('support', 'advance', 'centre')
     if (
       storeOK &&
-      (overrides.some((key) => query.has(key)) || query.get('view') === 'chair') &&
+      (overrides.some((key) => query.has(key)) || ['chair', 'measure'].includes(query.get('view'))) &&
       location.protocol !== 'file:'
     ) {
       for (const key of overrides) query.delete(key)
       query.delete('viewer')
       if (!studyLight) query.delete('camera')
-      if (query.get('view') === 'chair') query.delete('view')
+      if (['chair', 'measure'].includes(query.get('view'))) query.delete('view')
       window.history.replaceState(null, '', location.pathname + '?' + query + location.hash)
     }
   }
@@ -2319,6 +2329,7 @@ export async function start() {
   $('tourExit').onclick = exitTour
   $('tourTV').onclick = () => {
     showTV = !showTV
+    hangPictures()
     if (showTV) {
       // The wide lounge photograph is taken from just behind the stand.
       // Reveal the screen from a seat if it would be hidden from this angle.
@@ -2353,8 +2364,9 @@ export async function start() {
     showLines = true
     $('scroll').scrollTop = 0
     act(() => {
-      const { north, coverings } = s
+      const { north, coverings, artMode, artHeight } = s
       s = preset(name)
+      Object.assign(s, { artMode, artHeight })
       s.north = north
       s.coverings = coverings
       const person = s.people[viewer - 1]
@@ -2478,6 +2490,15 @@ export async function start() {
       reset.disabled = s.tvBrightness === standardBrightness
     }
   }
+  function applyModel(tv) {
+    if (!tv || tv.model === spec().model) return
+    if (s.size !== tv.diagonal) compareSize = s.size
+    act(() => {
+      s.size = tv.diagonal
+      s.model = tv.brand ? tv.model : undefined
+    })
+  }
+  const tape = bindTape({ state: () => s, spec, changeSize, applyModel })
   const openComparison = bindComparison({
     getSolar: () => {
       daylightUI.pause()
@@ -2490,13 +2511,7 @@ export async function start() {
     dims,
     solids,
     spec,
-    apply: (tv) => {
-      if (s.size !== tv.diagonal) compareSize = s.size
-      act(() => {
-        s.size = tv.diagonal
-        s.model = tv.brand ? tv.model : undefined
-      })
-    },
+    apply: applyModel,
   })
   const { open: openOptions, refreshUnits: optionUnits } = bindOptions({
     dims,
@@ -2712,6 +2727,7 @@ export async function start() {
   for (const b of all('[data-furnish], [data-wall]')) b.addEventListener('click', editSelected)
   $('which').addEventListener('change', editSelected)
   $('hide2').onclick = () => togglePiece(s.selected)
+  $('artMode').onchange = () => act(() => (s.artMode = $('artMode').value))
   $('preset').onchange = (e) => {
     if (!e.target.value) return
     if (Object.hasOwn(groupExamples, e.target.value)) return loadGroup(e.target.value)
@@ -2719,6 +2735,10 @@ export async function start() {
     act(() => {
       let before = s
       s = preset(e.target.value)
+      if (demo && e.target.value !== 'original') {
+        s.artMode = before.artMode
+        s.artHeight = before.artHeight
+      }
       if (occasion) {
         for (const k of ['north', 'freeEye', 'aisle', 'finishes']) s[k] = before[k]
         if (gathering(before.preset))
@@ -2844,6 +2864,7 @@ export async function start() {
     north: (n) => (s.north = n),
     aisle: (n) => (s.aisle = n),
     height2: (n) => (s[heightKey(s)] = n),
+    artHeight: (n) => (s.artHeight = n),
   })) {
     $(id).oninput = () => {
       editStart ??= clone(s)
@@ -3473,6 +3494,7 @@ export async function start() {
   canvas.dataset.ready = 'true'
   if (initial === 'picker' || query.get('compare') === 'tv') openComparison()
   if (initial === 'dimensions') openPlan()
+  if (initial === 'measure') tape.open()
   if (initial === 'options') openOptions()
   if (demo && objects.bookshelf) {
     const direct = ['books', 'covers', 'reading'].includes(initial) || query.has('book')

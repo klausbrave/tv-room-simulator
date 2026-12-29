@@ -118,6 +118,10 @@
 .tvCost strong {
   font-size: 17px;
 }
+.tvCost .tvCaseLine {
+  flex-basis: 100%;
+  font-weight: 720;
+}
 #tvDiff {
   border-radius: 10px;
   padding: 10px 13px;

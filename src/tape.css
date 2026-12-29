@@ -1,0 +1,214 @@
+#tvMeasures {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 8px;
+  align-items: center;
+  padding: 0 1px;
+}
+#physical,
+#floorMarks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  color: #54627a;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+#physical svg {
+  vertical-align: -3px;
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  stroke-width: 2;
+}
+#physical b,
+#floorMarks b {
+  display: block;
+  font-size: 17px;
+  font-weight: 820;
+  color: var(--ink);
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+#markTv {
+  padding: 6px 9px;
+  gap: 5px;
+  color: var(--accent);
+  border-color: #d4dbff;
+  font-size: 12px;
+}
+#tvMeasures .row {
+  grid-column: 1 / -1;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #54627a;
+}
+#tvModel {
+  min-height: 31px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+#tvModel:disabled,
+#tapeModel:disabled {
+  cursor: default;
+  opacity: 1;
+  appearance: none;
+  -webkit-text-fill-color: var(--ink);
+}
+#caseNote {
+  text-align: right;
+}
+#tapeGuide {
+  width: min(432px, 94vw);
+  max-height: 94dvh;
+  padding: 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  box-shadow: 0 15px 84px #09193d33;
+}
+#tapeGuide h2 {
+  font-size: 20px;
+}
+#closeTape {
+  flex: none;
+  min-width: 68px;
+}
+#tapeGuide p {
+  color: #3f4c66;
+  margin: 5px 0;
+}
+#sightStudy #studyMeasure {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  white-space: normal;
+  padding: 7px 2px 2px;
+  text-align: left;
+  font-size: 12px;
+  color: #445473;
+  border: none;
+  min-height: 30px;
+}
+#studyMeasure strong {
+  color: var(--accent);
+  white-space: nowrap;
+}
+#tapeGuide h3 {
+  margin: 16px 0 1px;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.tapePick {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  margin: 12px 0;
+}
+#tapeDrawing {
+  background: #f3f6fd;
+  border-radius: 12px;
+  padding: 6px 0;
+}
+#tapeDrawing svg {
+  display: block;
+  width: 100%;
+}
+.tapeSource {
+  margin: 7px 0;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#tapeSupport,
+#tapeBase,
+.tapeSource,
+#spaceCheck small {
+  color: #52607b;
+}
+#floorMarks {
+  margin: 10px 0;
+  text-align: center;
+  border-block: 1px solid var(--rule);
+  padding: 10px 0;
+}
+#floorMarks span + span {
+  border-left: 1px solid var(--rule);
+}
+#tapeBase {
+  margin-top: 7px;
+}
+#spaceCheck {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--rule);
+  padding: 0;
+}
+#spaceCheck summary {
+  font-size: 14px;
+  padding: 13px 0 2px;
+  color: var(--accent);
+  cursor: pointer;
+}
+#spaceHelp {
+  margin-top: 8px;
+}
+#spaceCheck .tapePick {
+  grid-template-columns: 1fr 1fr;
+}
+#spaceCheck label {
+  font-size: 12px;
+  font-weight: 700;
+}
+#spaceCheck input[type='number'] {
+  display: block;
+  cursor: text;
+  font-size: 16px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid #bdc8dd;
+  margin: 4px 0 0;
+}
+#spaceResult {
+  font-weight: 800;
+  color: #126449;
+  margin-bottom: 4px;
+}
+#spaceResult.short {
+  color: #a54602;
+}
+#spaceCheck small {
+  display: block;
+  font-size: 12px;
+}
+@media (max-width: 780px) {
+  #tvLead {
+    display: flex;
+    flex-direction: column;
+  }
+  #tvLead #planningStart {
+    order: 1;
+    margin: 12px 0 0;
+  }
+  #tvMeasures {
+    gap: 6px;
+  }
+}
+@media (max-width: 375px), (min-width: 781px) and (max-width: 1030px) {
+  #physical b,
+  #floorMarks b {
+    font-size: 15px;
+  }
+  #tapeGuide {
+    padding: 14px;
+  }
+  #tvMeasures .row {
+    font-size: 11px;
+  }
+  #markTv {
+    padding: 5px;
+  }
+}

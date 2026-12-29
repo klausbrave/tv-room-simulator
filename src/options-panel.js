@@ -98,7 +98,7 @@ export function bindOptions({
     const copy = [
       'TV Room Simulator · ' + (i ? walls[s.side] + ' wall' : 'Current room'),
       m(W) + ' wide × ' + m(D) + ' deep × ' + m(H) + ' ceiling',
-      s.size + '″ ' + p.model + ' · ' + units.dimensions(p.w, p.h),
+      s.size + '″ ' + p.model + ' · ' + length(p.w) + ' wide × ' + length(p.h) + ' high without stand',
       'Weight on feet · ' + units.weight(p.weight) + '. VESA · ' + p.vesa + ' mm.',
       s.wall
         ? 'Wall mount · centre ' +

@@ -255,21 +255,33 @@
         <div id="solarPanel" hidden></div>
         <div id="sightStudy" hidden></div>
         <div id="setup">
-          <div id="planningStart"><strong id="roomIdentity"></strong>
-          <div><button id="measureRoom">Plan my room</button><button id="arrangeRoom">Compare walls</button></div></div>
-          <div class="row">
-            <h2>Screen size</h2>
-            <select aria-label="All TV sizes" id="allSizes"></select>
+          <div id="tvLead">
+            <div id="planningStart"><strong id="roomIdentity"></strong>
+            <div><button id="measureRoom">Plan my room</button><button id="arrangeRoom">Compare walls</button></div></div>
+            <div class="row">
+              <h2>Screen size</h2>
+              <select aria-label="All TV sizes" aria-describedby="physical" id="allSizes"></select>
+            </div>
+            <div id="sizes2" class="seg" role="group" aria-label="Featured TVs">
+              <button data-size="55">55″<span id="angle55"></span></button
+              ><button data-size="65">65″<span id="angle65"></span></button>
+            </div>
+            <div id="tvMeasures">
+              <div id="physical" aria-live="polite" aria-atomic="true">
+                <span><i data-lucide="move-horizontal" aria-hidden="true"></i>Width <b id="caseWidth"></b></span>
+                <span><i data-lucide="move-vertical" aria-hidden="true"></i>Height <b id="caseHeight"></b></span>
+              </div>
+              <button id="markTv" type="button" aria-haspopup="dialog" aria-controls="tapeGuide">
+                <i data-lucide="ruler" aria-hidden="true"></i>Measure
+              </button>
+              <div class="row">
+                <select id="tvModel" aria-label="TV model"></select>
+                <span id="caseNote">Frame included, no stand</span>
+              </div>
           </div>
-          <div id="sizes2" class="seg" role="group" aria-label="Featured TVs">
-            <button data-size="55">55″<span id="angle55"></span></button
-            ><button data-size="65">65″<span id="angle65"></span></button>
           </div>
           <button id="openStudy"></button>
           <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
-          <div class="row note">
-            <a id="spec" rel="noreferrer" target="_blank">Samsung S90F ↗</a><span id="physical"></span>
-          </div>
           <button id="compareNow">
             <i data-lucide="panels-top-left"></i><span id="compareLabel">Compare from sofa</span>
           </button>
@@ -447,6 +459,21 @@
           <button id="roomLayouts">Compare walls &amp; stand heights →</button>
           <a id="switchPlan" hidden></a>
           <button id="walkIn" class="wide" hidden>Walk through the room</button>
+          <div id="artPanel" hidden>
+            <div class="row">
+              <label for="artMode">Wall art</label>
+              <select id="artMode">
+                <option value="eye">Eye level</option>
+                <option value="original">Original heights</option>
+                <option value="clear">Clear walls</option>
+              </select>
+            </div>
+            <div class="slider" id="artAdjust">
+              <label for="artHeight">Picture centre</label><output id="artHeightVal"></output>
+              <input type="range" id="artHeight" min="100" max="185" aria-describedby="artStatus" />
+            </div>
+            <small id="artStatus"></small>
+          </div>
           <h2>Seating &amp; extras</h2>
           <div id="catalog">
             <button data-furnish="leaf" title="Add a coral leaf wingback">
@@ -617,7 +644,8 @@
             openings are approximate.
           </p>
           <p>
-            Start at seated eye level. Use Compare TVs &amp; daylight to try specific models,
+            Use Measure under Screen size to tape out the TV including its frame. Start at seated eye
+            level. Use Compare TVs &amp; daylight to try specific models,
             check a window reflection or compare a second layout. The display and feet use
             illustrative shapes. Follow the linked NZ specifications for your exact TV.
           </p>
@@ -659,6 +687,41 @@
       </div>
       <div id="issue" role="status"></div>
     </aside>
+    <dialog id="tapeGuide" aria-labelledby="tapeTitle">
+      <div class="row">
+        <h2 id="tapeTitle">Measure your TV</h2>
+        <button type="button" id="closeTape" autofocus>Close</button>
+      </div>
+      <div class="tapePick">
+        <select id="tapeSize" aria-label="TV diagonal"></select>
+        <select id="tapeModel" aria-label="Model to measure"></select>
+      </div>
+      <div id="tapeDrawing"></div>
+      <div class="row tapeSource">
+        <span>Frame included, no stand</span>
+        <a id="spec" rel="noreferrer" target="_blank"></a>
+      </div>
+      <h3>Mark the wall</h3>
+      <p id="tapeSupport"></p>
+      <div id="floorMarks" aria-live="polite" aria-atomic="true">
+        <span>Bottom <b id="tvBottom"></b></span>
+        <span>Centre <b id="tvCentre"></b></span>
+        <span>Top <b id="tvTop"></b></span>
+      </div>
+      <p id="tapeSteps"></p>
+      <p id="tapeBase"></p>
+      <details id="spaceCheck">
+        <summary>Check a space</summary>
+        <label class="toggle"><input type="checkbox" id="includeFeet" />Include the TV's own stand</label>
+        <p id="spaceHelp"></p>
+        <div class="tapePick">
+          <label>Clear width (<span data-short-unit>cm</span>)<input id="spaceWidth" type="number" inputmode="decimal" min="0" step="any" placeholder="Width" /></label>
+          <label>Clear height (<span data-short-unit>cm</span>)<input id="spaceHeight" type="number" inputmode="decimal" min="0" step="any" placeholder="Height" /></label>
+        </div>
+        <div id="spaceResult" role="status"></div>
+        <small>Allow extra space for ventilation, cables and installation. Check the manufacturer's clearances.</small>
+      </details>
+    </dialog>
     <dialog id="layouts">
       <div class="row">
         <h2>Layouts</h2>

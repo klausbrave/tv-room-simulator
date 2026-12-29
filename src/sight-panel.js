@@ -204,6 +204,7 @@ export function viewingPanel({
   const panel = $('sightStudy')
   panel.innerHTML = `
   <div class="study-head"><h2>Seat check</h2><select id="studySize" aria-label="TV diagonal"></select></div>
+  <button id="studyMeasure" type="button" aria-haspopup="dialog" aria-controls="tapeGuide"><span id="studyCase"></span><strong>Measure →</strong></button>
   <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
   <div id="layoutChoices" role="group" aria-label="Load an eight-person example">
     <button data-group="audience" title="Reset to eight viewers in a U-shape">65″ U-shape</button>
@@ -380,6 +381,7 @@ export function viewingPanel({
     const count = s.people.length,
       cap = chairs().reduce((n, id) => n + chairPlaces(s.points[id]).length, 0)
     $('studySize').value = s.size
+    fill('studyCase', units.length(spec.w, 1) + ' wide × ' + units.length(spec.h, 1) + ' high')
     for (const b of choices)
       b.setAttribute(
         'aria-pressed',

@@ -192,7 +192,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  <p>Seat targets use a 30–40° horizontal field, up to 35° sideways or turned, up to 15° up or down and no detected blockage. These are planning preferences. The same limits apply to every display. Screen size controls text size at a fixed distance and subtitle setting.</p>
  <p>We trace 17 × 9 points from each eye to a vertical flat screen, then out to the first wall. Direct sun uses a separate parallel ray test. Both checks count only exposed glass. Frames, blinds and curtains block light. Night removes exterior light. The 3D render remains illustrative.</p>
  <p>Frames, furnishings on the reflected path, weather, interior lamps, outdoor obstructions, coating scatter and actual room brightness are outside the estimate. Check the real room at your usual viewing time.</p>
- <p>Model dimensions come from NZ manufacturer sheets. The picture uses the nominal 16∶9 diagonal for the six listed TVs. Cases and stands are approximate in 3D. The G6 uses the lower stand setting and the QN80H the standard leg spread. Verify included hardware before buying.</p>
+ <p>Model dimensions come from NZ manufacturer sheets. The picture uses the nominal 16∶9 diagonal for the listed TVs. Cases and stands are approximate in 3D. The G6 uses the lower stand setting and the QN80H the standard leg spread. Verify included hardware before buying.</p>
  <p>${link(bench, 'Tom’s Guide lab comparison')} · ${link('https://www.rtings.com/tv/reviews/by-size/size-to-distance-relationship', 'Viewing distance')} · ${link('https://www.rtings.com/tv/tests/picture-quality/viewing-angle/', 'Side angles')}</p></details></div>`
 
   function populate() {
@@ -237,7 +237,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('costB').innerHTML = cost(b)
   }
   function cost(tv) {
-    return `<strong>${Number.isFinite(price(tv)) ? money(price(tv)) : 'No quote'}</strong><span>${tv.tech || 'Room reference'}</span>`
+    return `<strong>${Number.isFinite(price(tv)) ? money(price(tv)) : 'No quote'}</strong><span>${tv.tech || 'Room reference'}</span>
+    <span class="tvCaseLine">${units.length(tv.w, 1)} wide × ${units.length(tv.h, 1)} high</span>`
   }
   function refreshQuotes() {
     for (const k of choices) {
@@ -375,7 +376,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     <h3>${wide} seats beyond 35°</h3><p>${p.sides || 'No side-view test data.'}</p>
     ${p.panelFinish ? `<h3>Panel tested overseas · 65″</h3><p>${p.panelFinish}<br>${link(p.angleUrl, p.loss45 + '% brightness loss at 45°')}</p><p>${sideView}</p>` : ''}
     <h3>10% patch · nits</h3><p>${lab ? 'SDR ' + lab[0] + ' · HDR ' + lab[1] : 'No matching lab figures'}</p>
-    <h3>Physical fit</h3><p>${units.dimensions(p.w, p.h)}<br>Base ${units.dimensions(p.footWidth, p.footDepth)}</p>
+    <h3>TV with stand</h3><p>Height ${units.length(p.withStand, 1)}<br>Base ${units.dimensions(p.footWidth, p.footDepth)}</p>
     ${link(p.link, 'Specifications')}${p.test ? ' · ' + link(p.test, p.diagonal === 77 ? 'C6H reference' : 'Lab review') : ''}${p.shop ? ' · ' + link(p.shop, 'NZ listing') : ''}
     </div>`
       }) +

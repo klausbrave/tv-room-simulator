@@ -497,11 +497,20 @@ h2 {
   text-align: center;
 }
 #sizes2 span,
-.note {
+#artPanel small {
   font-size: 12px;
   letter-spacing: 0;
   font-weight: 650;
   color: var(--soft);
+}
+#artPanel {
+  border-block: 1px solid var(--rule);
+  margin-bottom: 17px;
+  padding: 11px 0;
+}
+#artPanel small {
+  margin: 6px 0 0;
+  font-weight: 550;
 }
 #sizes2 [aria-pressed='true'] span {
   color: var(--accent);
