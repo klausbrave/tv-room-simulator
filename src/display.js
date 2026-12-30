@@ -15,6 +15,10 @@ varying vec3 roomPos;
 varying vec2 panelPixel;
 varying vec2 panelNormUv;
 
+#ifdef TV_COMPARISON
+uniform vec3 sampleEye;
+uniform sampler2D sampleGarden;
+#endif
 uniform vec3 displayNormal;
 uniform vec3 displayRight;
 uniform vec3 displayOrigin;
@@ -40,6 +44,11 @@ uniform vec4 optics1, optics2, optics3;
 uniform float abSplit;
 uniform vec4 abOptics1, abOptics2, abOptics3;
 
+// Integrate over a finite opening. A matte reflection softens both edges and
+// fades away as the blind closes, even when the blur exceeds the aperture.
+float stripCoverage(float q, float lo, float hi, float blur) {
+  return max(0.0, smoothstep(-blur, blur, q - lo) - smoothstep(-blur, blur, q - hi));
+}
 float throughPaneDist(vec3 p, vec3 ray, float angularBlur, out float hitDist) {
   float tx = abs(ray.x) < 0.000001 ? 1000000.0 : ((ray.x < 0.0 ? 0.0 : boundsXZ.x) - p.x) / ray.x;
   float tz = abs(ray.z) < 0.000001 ? 1000000.0 : ((ray.z < 0.0 ? 0.0 : boundsXZ.y) - p.z) / ray.z;
@@ -55,13 +64,12 @@ float throughPaneDist(vec3 p, vec3 ray, float angularBlur, out float hitDist) {
     if (i >= numGlass) break;
     if (abs(side - paneSide[i]) > 0.250000) continue;
     vec4 rect = paneBounds[i];
-    float edge = min(min(u - rect.x, rect.y - u), min(q.y - rect.z, rect.w - q.y));
-    if (mullion[i].x >= 0.000000 && mullion[i].y > 0.000000) {
-      edge = min(edge, abs(u - mullion[i].x) - mullion[i].y);
-    }
-    visible = max(visible, smoothstep(-blur, blur, edge));
+    vec2 bar = mullion[i];
+    float left = stripCoverage(u, rect.x, min(rect.y, bar.x - bar.y), blur);
+    float right = stripCoverage(u, max(rect.x, bar.x + bar.y), rect.y, blur);
+    visible += (left + right) * stripCoverage(q.y, rect.z, rect.w, blur);
   }
-  return visible;
+  return min(visible, 1.0);
 }
 
 vec3 panelDiffuseIrradiance(vec3 p, vec3 n) {
@@ -72,7 +80,9 @@ vec3 panelDiffuseIrradiance(vec3 p, vec3 n) {
       float side = paneSide[i];
       if (side < 0.500000) continue;
       vec4 rect = paneBounds[i];
-      float w = max(0.000000, rect.y - rect.x - 2.000000 * max(0.000000, mullion[i].y));
+      vec2 bar = mullion[i];
+      float blocked = max(0.0, min(rect.y, bar.x + bar.y) - max(rect.x, bar.x - bar.y));
+      float w = max(0.0, rect.y - rect.x - blocked);
       float h = max(0.000000, rect.w - rect.z);
       float area = w * h;
       if (area <= 0.000100) continue;
@@ -136,9 +146,13 @@ if (resolvable > 0.000100) {
 }
 
 // Active camera ray in both perspective (Seat, Walk, Tour) and orthographic (3D room) modes.
+#ifdef TV_COMPARISON
+vec3 incident = normalize(roomPos - sampleEye);
+#else
 vec3 incident = isOrthographic
   ? normalize(-vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z))
   : normalize(roomPos - cameraPosition);
+#endif
 float facing = dot(-incident, displayNormal);
 float cosTheta3D = clamp(facing, 0.000000, 1.000000);
 
@@ -175,6 +189,13 @@ if (facing > 0.000100) {
     // Broadened anti-glare coatings spread peak specular luminance over a wider solid angle.
     float peakSpread = 1.000000 / (1.000000 + 18.000000 * op2.z);
     vec3 windowSky = vec3(0.720000, 0.860000, 1.020000) * (1.450000 * skyExposure);
+    #ifdef TV_COMPARISON
+      // The room has a live mirror pass. The isolated sample can reuse the same
+      // outdoor panorama and soften the reflected detail with the coating.
+      vec2 skyUV = vec2(.5 + atan(mirrored.z,mirrored.x)*.159155, .5 + asin(clamp(mirrored.y,-1.,1.))*.31831);
+      vec3 garden = textureLod(sampleGarden, skyUV, .6 + 5.6 * op2.w).rgb;
+      windowSky *= mix(vec3(1.), clamp(garden*2.8, .06, 1.65), .72 - .43*op2.w);
+    #endif
     outgoingLight += windowSky * pane * fresnel * (0.320000 + 0.680000 * peakSpread);
 
     if (solarAtten > 0.000100 && length(solarRay) > 0.500000) {
@@ -216,7 +237,7 @@ function packOptics(modelOrClass, v1, v2, v3) {
   return op
 }
 
-export function bindDisplays(scene, dims) {
+export function bindDisplays(scene, dims, previewGarden = null) {
   const { W, D, openings } = dims
   const glass = openings
     .map((o, i) => ({ ...o, i }))
@@ -255,6 +276,10 @@ export function bindDisplays(scene, dims) {
     // Retained for backward compatibility with external uniform readers.
     abOptics: { value: new T.Vector4(0.015, 0.0015, 0.0045, 0.0) },
   }
+  if (previewGarden) {
+    U.sampleEye = { value: new T.Vector3() }
+    U.sampleGarden = previewGarden
+  }
   scene.userData.displayUniforms = U
 
   const defaultCoverings = coveringsFor(dims, null, !dims.custom)
@@ -262,7 +287,8 @@ export function bindDisplays(scene, dims) {
   scene.traverse((o) => {
     const m = o.material
     if (m?.name !== 'OLED landscape') return
-    m.customProgramCacheKey = () => 'room-display-brdf-2'
+    if (previewGarden) m.defines = { ...m.defines, TV_COMPARISON: 1 }
+    m.customProgramCacheKey = () => (previewGarden ? 'comparison-brdf-3' : 'room-display-brdf-3')
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, U)
       shader.vertexShader =
@@ -283,6 +309,7 @@ export function bindDisplays(scene, dims) {
   return (state, p = {}, frame = null) => {
     if (!state?.points?.tv) return
     const face = screenFrame(state)
+    if (previewGarden) U.sampleEye.value.fromArray(frame.eye)
     U.displayNormal.value.fromArray(face.normal)
     U.displayRight.value.fromArray(face.right)
     U.displayOrigin.value.fromArray(face.origin)
@@ -336,7 +363,8 @@ export function bindDisplays(scene, dims) {
       const l = frame.light
       const az = l.az * rad,
         alt = l.alt * rad
-      U.skyExposure.value = l.mode === 'night' ? 0 : clamp((l.alt + 6) / 12, 0, 1)
+      U.skyExposure.value =
+        l.mode === 'night' ? 0 : l.mode === 'day' ? 1 : clamp(((l.alt ?? 30) + 6) / 12, 0, 1)
       if (l.mode === 'sun' && l.alt > 0) {
         U.solarRay.value.set(
           Math.sin(az) * Math.cos(alt),

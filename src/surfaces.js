@@ -257,6 +257,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
   }
   const emission = new T.Color(0, 0, 0)
   let lastNitsOverRef = -1
+  sync.outdoors = panes.outdoors
   sync.screenLight = {
     tvGlow: { value: emission },
     tvPos: panes.tvPos,

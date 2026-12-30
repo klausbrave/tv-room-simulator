@@ -25,7 +25,8 @@ export function mountShape(s, panel) {
   const inset = 0.002 + (panel.w * yawX + depth * yawZ) / 2
   const width = Math.max(panel.w, panel.w * yawZ + depth * yawX)
   const toFace = inset + 0.04 * c * yawZ
-  const massKg = Number.isFinite(panel.weight) ? panel.weight : 0.0062 * (panel.diagonal || 65) ** 2
+  const weight = panel.caseWeight ?? panel.weight
+  const massKg = Number.isFinite(weight) ? weight : 0.0062 * (panel.diagonal || 65) ** 2
   const torqueNm = Math.round(massKg * 9.80665 * toFace * 10) / 10
   const torqueWarning = torqueNm > torqueLimitNm
   const torqueMessage = torqueWarning

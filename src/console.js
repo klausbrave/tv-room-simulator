@@ -485,7 +485,7 @@ function chassis(parts, sp, wall, feet, cabinetWidth) {
   box('metal', edge, 0, y, z - 0.006, w, h, 0.009, 0.0025)
   box('resin', glass, 0, y, z - 0.0013, w - 0.0019, h - 0.0019, 0.0017, 0.0007)
   box('resin', back, 0, y, z - 0.0113, w - 0.007, h - 0.007, 0.0034, 0.0016)
-  const depth = wall ? 0.034 : 0.042
+  const depth = sp.depth ? Math.max(0.003, sp.depth - 0.012) : wall ? 0.034 : 0.042
   const rear = z - 0.012 - depth
   box('resin', back, 0, h * 0.328, z - 0.012 - depth * 0.5, w * 0.83, h * 0.601, depth, 0.012)
   box('resin', 0x151619, 0, h * 0.39, rear, 0.22, 0.12, 0.003, 0.001)
@@ -622,7 +622,16 @@ export function dressConsole({ sets }) {
     const optics = panelOpticsFor(s.panelClass ? { ...sp, panelClass: s.panelClass } : sp)
     const frost = optics.haze
     coating.value.set(...face.normal, frost)
-    const key = [sp.w, sp.h, sp.lift, sp.footWidth, sp.footDepth, sp.vesa, s.cabinet].join('|')
+    const key = [
+      sp.w,
+      sp.h,
+      sp.depth,
+      sp.lift,
+      sp.footWidth,
+      sp.footDepth,
+      sp.vesa,
+      s.cabinet,
+    ].join('|')
     if (last === key) return
     last = key
     chassis(pedestal, sp, false, feet, s.cabinet)

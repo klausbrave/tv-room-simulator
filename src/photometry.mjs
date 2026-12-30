@@ -37,6 +37,28 @@ export const PANEL_CLASSES = Object.freeze({
     fullNits: 240,
     hdrNits: 1800,
   }),
+  // Matte polarized OLED proxy. Share the matte lobe with the existing
+  // Glare Free class. Diffuse lift and full-field limit are estimates, not
+  // a measurement or a claim about the panel supplied in a particular market.
+  'woled-matte': makePanelClass({
+    id: 'woled-matte',
+    label: 'WOLED · Matte (estimate)',
+    tech: 'OLED · matte',
+    polarizer: true,
+    R0: 0.004,
+    rhoDiff: 0.0065,
+    angularBlurRad: 0.115,
+    haze: 1,
+    loss45: 31,
+    lInf: 0.12,
+    nativeBlackNits: 0,
+    ipsGlowNits: 0,
+    gammaShift45: 1,
+    haloFactor: 0,
+    sdrNits: 226,
+    fullNits: 195,
+    hdrNits: 1497,
+  }),
   'qdoled-matte': makePanelClass({
     id: 'qdoled-matte',
     label: 'QD-OLED · Matte (Glare-Free)',
@@ -120,6 +142,7 @@ function inferClassKey(modelOrClass) {
   if (typeof modelOrClass === 'string') {
     if (Object.hasOwn(PANEL_CLASSES, modelOrClass)) return modelOrClass
     const s = modelOrClass.toUpperCase()
+    if (s.includes('S90H')) return 'woled-matte'
     if (s.includes('S95')) return 'qdoled-matte'
     if (s.includes('S90') || s.includes('A95')) return 'qdoled-glossy'
     if (s.includes('IPS') || s.includes('QN85') || s.includes('QN90B')) return 'ips-matte'
@@ -139,6 +162,7 @@ function inferClassKey(modelOrClass) {
     .filter(Boolean)
     .join(' ')
     .toUpperCase()
+  if (tag.includes('S90H') || (tag.includes('WOLED') && tag.includes('MATTE'))) return 'woled-matte'
   if (tag.includes('S95') || (tag.includes('QD-OLED') && tag.includes('MATTE')))
     return 'qdoled-matte'
   if (tag.includes('S90') || tag.includes('QD-OLED')) return 'qdoled-glossy'

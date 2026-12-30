@@ -8,7 +8,8 @@ import './tape.css'
 const $ = (id) => document.getElementById(id)
 const length = (n) => units.length(n, 1)
 const tape = (n) => tapeMeasure(n, units.system)
-const series = (tv) => (tv.brand || 'Samsung') + ' ' + tv.series
+const series = (tv) =>
+  (tv.brand || 'Samsung') + ' ' + tv.series + (tv.series === 'S90H' ? ' · Glare Free' : '')
 const fields = ['spaceWidth', 'spaceHeight']
 
 function parseVesa(tv) {
@@ -28,7 +29,7 @@ function defaultVesaOffset(tv, vesaH) {
 
 // Show a front elevation with actual proportions, including VESA bolt holes
 // and outside tape dimensions. The diagonal describes the active picture.
-function elevation(tv, vesaBottomM) {
+function elevation(tv, vesaBottomM, showHoles) {
   const x = 57,
     y = 36,
     w = 237,
@@ -59,8 +60,10 @@ function elevation(tv, vesaBottomM) {
     </g>
     <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#1c3157"/>
     <rect x="${cx - aw / 2}" y="${cy - ah / 2}" width="${aw}" height="${ah}" rx="2" fill="#dce6ff" stroke="#1c3157" stroke-width="1.5"/>
+    <g visibility="${showHoles ? 'visible' : 'hidden'}">
     <rect x="${cx - vw / 2}" y="${vHighY}" width="${vw}" height="${vh}" fill="none" stroke="#3c5499" stroke-width="1.1" stroke-dasharray="3 2.5"/>
     ${holes.map(([hx, hy]) => `<circle cx="${hx}" cy="${hy}" r="3.1" fill="#203dae" stroke="#fff" stroke-width="1.1"/>`).join('')}
+    </g>
     <path d="M${cx - aw / 2 + 2} ${cy + ah / 2 - 2} L${cx + aw / 2 - 2} ${cy - ah / 2 + 2}" fill="none" stroke="#6d81bb" stroke-dasharray="4 4"/>
     <g text-anchor="middle" fill="#203dae" font-size="13.5" font-weight="800">
       <text x="${cx}" y="17">Width ${width}</text>
@@ -79,6 +82,7 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
     lastUnit,
     lastModelKey = '',
     vesaBottomM = null,
+    waitingForOffset = false,
     bracketDropM = 0
   // Keep the entered clearances in metres even when the header switches units.
   const available = [null, null]
@@ -113,11 +117,12 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
 
   bEl('vesaOffsetInput').oninput = () => {
     const val = bEl('vesaOffsetInput').valueAsNumber
-    if (Number.isFinite(val) && val >= 0) {
-      const [, vesaH] = parseVesa(spec())
-      vesaBottomM = Math.min(Math.max(0.02, units.fromShort(val)), Math.max(0.04, spec().h - vesaH))
-      update()
-    }
+    const tv = spec()
+    const [, vesaH] = parseVesa(tv)
+    const offset = units.fromShort(val)
+    waitingForOffset = !(Number.isFinite(offset) && offset >= 0.02 && offset <= tv.h - vesaH)
+    if (!waitingForOffset) vesaBottomM = offset
+    update()
   }
   bEl('bracketDropInput').oninput = () => {
     const val = bEl('bracketDropInput').valueAsNumber
@@ -183,9 +188,10 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
     const [, vesaH] = parseVesa(tv)
     if (lastModelKey !== tv.model) {
       lastModelKey = tv.model
+      waitingForOffset = !!tv.estimatedOffset
       vesaBottomM = defaultVesaOffset(tv, vesaH)
       if (dialog.open) {
-        bEl('vesaOffsetInput').value = units.shortNumber(vesaBottomM, 1)
+        bEl('vesaOffsetInput').value = waitingForOffset ? '' : units.shortNumber(vesaBottomM, 1)
       }
     }
     if (choices?.[0].diagonal !== tv.diagonal) {
@@ -210,7 +216,7 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
     const activeVesaBottom = vesaBottomM ?? defaultVesaOffset(tv, vesaH)
     marks = tapeMarks(s, tv, { vesaOffset: activeVesaBottom, railDrop: bracketDropM })
     $('tapeSize').value = tv.diagonal
-    $('tapeDrawing').innerHTML = elevation(tv, activeVesaBottom)
+    $('tapeDrawing').innerHTML = elevation(tv, activeVesaBottom, !waitingForOffset)
     write('tvBottom', tape(marks.bottom))
     write('tvCentre', tape(marks.centre))
     write('tvTop', tape(marks.top))
@@ -218,8 +224,8 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
     const lowerDrill = marks.bottom + activeVesaBottom - bracketDropM
     const upperDrill = lowerDrill + vesaH
     const barGap = marks.stand ? tv.lift : Math.max(0, marks.bottom - (s.base || 0.54))
-    write('drillLower', tape(lowerDrill))
-    write('drillUpper', tape(upperDrill))
+    write('drillLower', waitingForOffset ? '—' : tape(lowerDrill))
+    write('drillUpper', waitingForOffset ? '—' : tape(upperDrill))
     write('soundbarGap', tape(barGap))
 
     const barFits = barGap >= 0.068
@@ -238,7 +244,10 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
       'VESA ' +
         (tv.vesa || '300 × 200') +
         ' mm · Weight ' +
-        units.weight(tv.weight) +
+        units.weight(marks.stand ? tv.weight : (tv.caseWeight ?? tv.weight)) +
+        (waitingForOffset
+          ? ' · Measure from the bottom of the TV to the lower VESA holes and enter that distance to estimate the bracket marks.'
+          : '') +
         ' · ' +
         (barFits
           ? 'Clears a standard ' + length(0.065) + ' Dolby Atmos soundbar.'
@@ -252,7 +261,7 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
       const shape = mountShape(s, tv)
       const torqueNm = Number.isFinite(shape.torqueNm)
         ? shape.torqueNm
-        : tv.weight * 9.80665 * shape.toFace
+        : (tv.caseWeight ?? tv.weight) * 9.80665 * shape.toFace
       const highTorque = Boolean(shape.torqueWarning) || torqueNm > 200
       torqueBox.hidden = false
       torqueBox.className = highTorque ? 'torqueWarn hot' : 'torqueWarn'
@@ -289,7 +298,9 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
         $(id).value = Number.isFinite(available[i]) ? units.shortNumber(available[i], 2) : ''
       })
       if (document.activeElement !== bEl('vesaOffsetInput'))
-        bEl('vesaOffsetInput').value = units.shortNumber(activeVesaBottom, 1)
+        bEl('vesaOffsetInput').value = waitingForOffset
+          ? ''
+          : units.shortNumber(activeVesaBottom, 1)
       if (document.activeElement !== bEl('bracketDropInput'))
         bEl('bracketDropInput').value = units.shortNumber(bracketDropM, 1)
       for (const node of blueprint.querySelectorAll('[data-short-unit]'))
@@ -303,7 +314,7 @@ export function bindTape({ state, spec, changeSize, applyModel }) {
     const tv = spec()
     const [, vesaH] = parseVesa(tv)
     vesaBottomM ??= defaultVesaOffset(tv, vesaH)
-    bEl('vesaOffsetInput').value = units.shortNumber(vesaBottomM, 1)
+    bEl('vesaOffsetInput').value = waitingForOffset ? '' : units.shortNumber(vesaBottomM, 1)
     bEl('bracketDropInput').value = units.shortNumber(bracketDropM, 1)
     for (const node of blueprint.querySelectorAll('[data-short-unit]'))
       node.textContent = units.shortUnit

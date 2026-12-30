@@ -290,9 +290,71 @@ async function review() {
     assert.equal(await p.getAttribute('[data-mount="2"]', 'aria-pressed'), 'true')
     await click('[data-mount="0"]')
     assert.equal(await value('height2'), '64')
+    // Start directly in the NZ model comparison, as a shared link would.
+    const samsung = 'QA65S90HASXNZ'
+    const lg = 'OLED65C66LA.ANR'
+    await p.goto(
+      origin +
+        '/?layout=pair&model=' +
+        samsung +
+        '&view=sun&camera=seat&clock=13:30&shades=100&compare=tv',
+    )
+    await ready()
+    await p.waitForSelector('#tvLab[open]')
+    assert.equal(await value('tvModel'), samsung)
+    assert.equal(await value('tvA'), samsung)
+    assert.equal(await value('tvB'), lg)
+    assert.doesNotMatch(await text('issue'), /obstructs/)
+    // Check actual rendered output. Avoid a golden image tied to one GPU.
+    const samples = () =>
+      ['A', 'B'].map((key) => {
+        const canvas = document.getElementById('tvImage' + key)
+        const ctx = canvas.getContext('2d')
+        return [16, 140, 320, 452, 608].flatMap((x) =>
+          [16, 128, 250, 320].map((y) => ctx.getImageData(x, y, 1, 1).data[0]),
+        )
+      })
+    await p.waitForFunction(() =>
+      ['A', 'B'].every(
+        (k) =>
+          document
+            .getElementById('tvImage' + k)
+            .getContext('2d')
+            .getImageData(0, 0, 1, 1).data[3] === 255,
+      ),
+    )
+    const [matte, glossy] = await p.evaluate(samples)
+    assert.notDeepEqual(matte, glossy)
+    await click('#tvSplit')
+    await p.locator('#tvReveal').press('ArrowLeft')
+    assert.equal(await value('tvReveal'), '49')
+    await click('#tvAll')
+    await p.waitForFunction((before) => {
+      const ctx = document.getElementById('tvImageA').getContext('2d')
+      return [16, 128, 250, 320].some((y, i) => ctx.getImageData(16, y, 1, 1).data[0] !== before[i])
+    }, matte)
+    await click('#tryB')
+    assert.equal(await value('tvModel'), lg)
+    await click('#undo')
+    assert.equal(await value('tvModel'), samsung)
+    await click('[data-tab="sun"]')
+    await click('#sunSplit')
+    assert.equal(await p.getAttribute('#sunSplit', 'aria-pressed'), 'true')
+    await p.locator('#sunWipe').press('ArrowRight')
+    assert.equal(await value('sunWipe'), '51')
+    await click('[data-tab="setup"]')
+    await click('#markTv')
+    assert.equal(await value('tapeModel'), samsung)
+    assert.equal(await value('vesaOffsetInput'), '')
+    assert.equal(await text('drillLower'), '—')
+    await p.fill('#vesaOffsetInput', '15')
+    assert.notEqual(await text('drillLower'), '—')
+    await p.fill('#vesaOffsetInput', '')
+    assert.equal(await text('drillLower'), '—')
+    await click('#closeTape')
     assert.deepEqual(errors, [])
     console.log(
-      'Passed camera, editing, cancellation, history, wall controls, units, group aiming, lights, brightness, seating, rolling stand, furniture and reload',
+      'Passed camera, editing, cancellation, history, wall controls, units, group aiming, lights, brightness, seating, rolling stand, furniture, reload, S90H comparison, blinds, split view and measuring',
     )
   } finally {
     await browser?.close()

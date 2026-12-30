@@ -93,6 +93,21 @@ function activeRoomLuminaires(s, { W, D, H = 2.72 }) {
   return lamps
 }
 
+// The same window, sun and lamp rays reach both sides of an in-room
+// comparison. Apply each panel's coating and emission to those rays once.
+export function viewerContrast(panel, brightness, { cosTheta3D, ambientLux, sourceNits = 0 }) {
+  const optics = panelOpticsFor(panel)
+  const gain = Number.isFinite(brightness) ? Math.pow(clamp(brightness / 65, 0, 1.54), 1.35) : 1
+  const specularNits = sourceNits * schlickFresnel(cosTheta3D, optics.R0) * (1 - 0.72 * optics.haze)
+  return computeACR({
+    sdrNits: Math.max(1, optics.sdrNits * gain),
+    ambientLux,
+    specularNits,
+    cosTheta3D,
+    modelOrClass: panel,
+  })
+}
+
 export function lighting(
   s,
   panel,
@@ -209,26 +224,15 @@ export function lighting(
       }
     }
     const cosTheta3D = m.behind ? 0 : Math.cos(clamp(m.incidence ?? m.off ?? 0, 0, 89) * rad)
-    const fresnel = schlickFresnel(cosTheta3D, optics.R0)
-    const scatterAtten = 1 - 0.72 * optics.haze
     const skyLuminance = mode === 'night' ? 0 : 1200 + 3400 * skyFactor
     const winFrac = window.length / Math.max(1, cells.length)
     const lampFrac = lampGlare.length / Math.max(1, cells.length)
-    const specularNits =
-      fresnel * scatterAtten * (winFrac > 0 ? skyLuminance * (0.35 + 0.65 * winFrac) : 0) +
-      (glint ? fresnel * scatterAtten * 28000 * sunDni : 0) +
-      (lampFrac > 0 ? fresnel * scatterAtten * 2400 * Math.min(1, lampFrac * 6) : 0)
-    const brightnessGain = Number.isFinite(s?.tvBrightness)
-      ? Math.pow(clamp(s.tvBrightness / 65, 0, 1.54), 1.35)
-      : 1
-    const baseSdr = (panel.nits?.[0] ?? optics.sdrNits) * brightnessGain
-    const acr = computeACR({
-      sdrNits: Math.max(1, baseSdr),
-      ambientLux,
-      specularNits,
-      cosTheta3D,
-      modelOrClass: panel,
-    })
+    const sourceNits =
+      (winFrac > 0 ? skyLuminance * (0.35 + 0.65 * winFrac) : 0) +
+      (glint ? 28000 * sunDni : 0) +
+      (lampFrac > 0 ? 2400 * Math.min(1, lampFrac * 6) : 0)
+    const incidence = { cosTheta3D, ambientLux, sourceNits }
+    const acr = viewerContrast(panel, s?.tvBrightness, incidence)
     return {
       window,
       glint,
@@ -237,7 +241,8 @@ export function lighting(
       lampGlare,
       lamps: [...lampSources],
       ambientLux,
-      specularNits,
+      specularNits: acr.specularNits,
+      incidence,
       acr,
     }
   })
@@ -257,7 +262,7 @@ export function lighting(
 // farther for a wider case, so each option gets its own screen plane.
 export function evaluate(s, panel, dims, light, solids) {
   const centre = centreFor(s, panel)
-  const state = { ...s, centre }
+  const state = { ...s, centre, panelClass: panel.panelClass, abSplit: 0 }
   let mountShifted = false
   if (s.wall && solids) {
     const tv = wallPose(s, panel, dims, solids[s.side])

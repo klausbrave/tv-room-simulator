@@ -6,6 +6,10 @@ import samsung from './screens.json' with { type: 'json' }
 
 export const asOf = '28 Dec 2026'
 export const bench = 'https://www.tomsguide.com/tvs/oled-tvs/lg-g6-oled-tv-review'
+export const oledTest =
+  'https://www.tomsguide.com/tvs/oled-tvs/lg-c6-vs-samsung-s90h-after-testing-both-heres-the-oled-tv-to-buy'
+export const lgC6 = 'OLED65C66LA.ANR'
+export const samsungS90H = 'QA65S90HASXNZ'
 export const panelClasses = PANEL_CLASSES
 
 const profiles = {
@@ -21,12 +25,23 @@ const profiles = {
   C6: {
     panelClass: 'woled-glossy',
     tech: 'OLED',
+    hdr: 'Dolby Vision, HDR10, HLG',
     test: 'lg/c6-oled-2026',
     nits: [355, 1355],
     fullNits: 195,
     day: 'Good in room light. Direct window reflections can still distract during darker scenes.',
     dark: 'Pixels switch off individually. Deep blacks and clean edges around subtitles.',
     sides: 'Very wide viewing angle. A strong option when people spread out on the sofas.',
+  },
+  S90H: {
+    tech: 'OLED · Glare Free',
+    panelClass: 'woled-matte',
+    hdr: 'HDR10+, HDR10, HLG. No Dolby Vision.',
+    test: 'samsung/s90h-oled',
+    nits: [226, 1497],
+    day: 'The matte finish softens reflected windows. Scattered daylight can make a wider area of the picture look grey. Lower the blind for dark scenes.',
+    dark: 'Deep OLED blacks without halos. With the room dark, the benefit of the matte finish is small.',
+    sides: 'Very wide viewing angle. Try the outer seats to check which windows they pick up.',
   },
   G6: {
     panelClass: 'woled-glossy',
@@ -63,6 +78,7 @@ const profiles = {
 const panels = {
   QN80H: ['VA LCD · Mini LED backlight · satin', 83, 'samsung/samsung-qn80h_AIW/65'],
   C6: ['WRGB OLED · glossy', 33, 'lg/lg-oled-c6-woled_AJK/65'],
+  S90H: ['WOLED sample · matte', 31, 'samsung/samsung-s90h-woled_AJI/65'],
   G6: ['Tandem WRGB OLED · glossy', 28, 'lg/lg-oled-g6-g64lw-g66ls_AIN/65'],
   S95H: ['QD-OLED · matte', 10, 'samsung/samsung-s95h_AKN/65'],
 }
@@ -105,12 +121,25 @@ export const models = [
     diagonal: 65,
     brand: 'LG',
     series: 'C6',
-    model: 'OLED65C66LA.ANR',
+    model: lgC6,
     price: 3185,
     vesaOffsetCm: 16.5,
     mm: [1441, 826, 880, 470, 230, 18.4, '300 × 200'],
     link: 'https://www.lg.com/nz/tv-soundbars/oled-evo/oled65c66la/',
     shop: 'https://magnessbenrow.co.nz/lg-65-c6-4k-uhd-oled-evo-smart-tv-oled65c66la/',
+  },
+  {
+    diagonal: 65,
+    brand: 'Samsung',
+    series: 'S90H',
+    model: samsungS90H,
+    price: 2989,
+    depth: 0.0399,
+    caseWeight: 21.2,
+    estimatedOffset: true,
+    mm: [1444.3, 831.7, 896.7, 366, 265.2, 22.5, '300 × 200'],
+    link: 'https://www.samsung.com/nz/tvs/oled-tv/s90h-65-inch-4k-smart-tv-qa65s90hasxnz/',
+    shop: 'https://www.pbtech.co.nz/product/TVSAM726565/Samsung-S90H-65-OLED-Glare-Free-4K-Vision-AI-Smart',
   },
   {
     diagonal: 65,
@@ -258,6 +287,24 @@ export const byModel = (id) => {
       return virtualModel(d, cls)
   }
   return undefined
+}
+
+export function comparisonPartner(tv) {
+  if (tv?.model === lgC6) return byModel(samsungS90H)
+  if (tv?.model === samsungS90H) return byModel(lgC6)
+}
+
+// A retail selection restores the measured characteristics of the model.
+// Do not leave a simulated panel override, or an accidental comparison with itself.
+export function chooseTV(s, tv) {
+  s.size = tv.diagonal
+  s.model = tv.brand ? tv.model : undefined
+  s.panelClass = tv.brand ? '' : tv.panelClass || ''
+  const partner = comparisonPartner(tv)
+  if (partner && (!s.abCompare || s.abModel === tv.model || !s.abModel)) {
+    s.abModel = partner.model
+    s.abPanelClass = partner.panelClass
+  }
 }
 
 export function resizeTV(s, size) {

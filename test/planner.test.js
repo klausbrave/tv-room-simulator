@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { panel } from '../src/geometry.js'
 import { groupLayout, analyse, switchEighth } from '../src/sightlines.js'
 import { createPlan } from '../src/planner.js'
-import { models, device } from '../src/models.js'
+import { byModel, chooseTV, comparisonPartner, models, device, resizeTV } from '../src/models.js'
+import { panelOpticsFor, offAxisLuminance } from '../src/photometry.mjs'
 import { solarDay, solarLight, clockTime, atClock, arcTime, arcFraction } from '../src/solar.js'
-import { openingAt, evaluate } from '../src/daylight.js'
+import { openingAt, evaluate, viewerContrast } from '../src/daylight.js'
 import { scanDay } from '../src/sun-scan.js'
 import { plugDistance, blockedDoors, optionsForRoom } from '../src/layout-options.js'
 import { acoustics } from '../src/acoustics.js'
@@ -45,14 +46,69 @@ test('Auckland arc keeps local times across opposite seasons and clock changes',
   }
 })
 test('Panel tests stay tied to the listed diagonal and stand geometry', () => {
-  assert.equal(models.length, 7)
-  assert.equal(models.filter((p) => p.loss45 != null).length, 4)
+  assert.equal(models.length, 8)
+  assert.equal(models.filter((p) => p.loss45 != null).length, 5)
   for (const p of models) {
     assert.ok(p.footWidth <= p.w && p.footDepth > 0 && p.weight > 0 && p.active <= p.w)
     assert.ok(Math.abs(p.lift + p.h - p.withStand) < 1e-6)
     assert.ok(p.diagonal === 65 || p.loss45 == null)
     assert.equal(device({ model: p.model, size: p.diagonal }, {}), p)
     assert.equal(device({ model: p.model, size: 42 }, { 42: 42 }), 42)
+  }
+})
+test('NZ 65″ S90H has its own pedestal, pricing, panel and comparison partner', () => {
+  const tv = byModel('QA65S90HASXNZ')
+  const lg = byModel('OLED65C66LA.ANR')
+  assert.equal(tv.diagonal, 65)
+  assert.equal(tv.price, 2989)
+  assert.match(tv.shop, /TVSAM726565/)
+  assert.match(tv.link, /qa65s90hasxnz/)
+  assert.deepEqual(
+    [tv.w, tv.h, tv.withStand, tv.footWidth, tv.footDepth, tv.weight, tv.vesa],
+    [1.4443, 0.8317, 0.8967, 0.366, 0.2652, 22.5, '300 × 200'],
+  )
+  assert.deepEqual(tv.nits, [226, 1497])
+  assert.equal(comparisonPartner(tv), lg)
+  assert.equal(comparisonPartner(lg), tv)
+  const matte = panelOpticsFor(tv)
+  assert.equal(panelOpticsFor(tv.model).id, matte.id)
+  assert.equal(panelOpticsFor({ series: 'S90H' }).id, matte.id)
+  assert.notEqual(panelOpticsFor('QA65S90FAEXNZ').id, matte.id)
+  assert.notEqual(panelOpticsFor('QA65S95HASXNZ').id, matte.id)
+  assert.ok(Math.abs(offAxisLuminance(Math.SQRT1_2, tv) - 0.69) < 1e-6)
+  assert.ok(matte.angularBlurRad > panelOpticsFor(lg).angularBlurRad)
+  const s = { size: 55, panelClass: 'ips-matte', abModel: tv.model }
+  chooseTV(s, tv)
+  assert.equal(device(s, {}), tv)
+  assert.equal(s.abModel, lg.model)
+  assert.equal(s.panelClass, '')
+  resizeTV(s, 55)
+  assert.equal(s.model, undefined)
+  assert.equal(device(s, { 55: panel(55) }).diagonal, 55)
+})
+test('Glare Free disperses sharp reflections but lifts diffuse black in daylight', () => {
+  const tv = byModel('QA65S90HASXNZ'),
+    lg = byModel('OLED65C66LA.ANR')
+  const s = sample('clear')
+  s.roomLights = false
+  s.tvBrightness = 65
+  s.panelClass = 'miniled-va'
+  s.abSplit = 0.35
+  const day = evaluate(s, tv, room.dims, { mode: 'day' })
+  const hit = day.lighting.rows.find((row) => row.window.length)
+  assert.ok(hit.specularNits > 0)
+  const glossy = viewerContrast(lg, 65, hit.incidence)
+  assert.ok(hit.specularNits < glossy.specularNits)
+  assert.ok(hit.acr.diffuseBlackNits > glossy.diffuseBlackNits)
+  assert.equal(day.state.panelClass, tv.panelClass)
+  assert.equal(day.state.abSplit, 0)
+  assert.equal(s.abSplit, 0.35)
+  assert.equal(s.panelClass, 'miniled-va')
+  assert.equal(viewerContrast(tv, 65, hit.incidence).acr, hit.acr.acr)
+  assert.ok(viewerContrast(tv, 35, hit.incidence).acr < hit.acr.acr)
+  for (const light of [{ mode: 'night' }, { mode: 'day', closed: [0, 1, 2, 3], openArea: 0 }]) {
+    const rows = evaluate(s, tv, room.dims, light).lighting.rows
+    assert.ok(rows.every((row) => row.acr.blackNits === 0 && !row.window.length))
   }
 })
 test('Individual blinds remove the correct reflected ray paths for eight actual positions', () => {

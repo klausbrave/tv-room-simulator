@@ -55,6 +55,30 @@
 #solarPanel h2 {
   margin: 0;
 }
+#sunFinish {
+  margin: 10px 0 0;
+}
+#sunFinish button {
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  line-height: 1.35;
+  min-height: 48px;
+  padding: 5px 2px;
+}
+#sunFinish #sunSplit {
+  flex: 0.57;
+}
+#sunDivider {
+  margin: 10px 0 0;
+}
+#sunDivider output {
+  font-size: 12px;
+}
+#sunFinish span {
+  font-size: 11px;
+  font-weight: 600;
+}
 #solarPanel input:not([type='range']),
 #solarPanel select {
   font: inherit;

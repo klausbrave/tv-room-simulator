@@ -40,6 +40,14 @@ See the [requirements and critique](docs/PRD.md) and [adversarial review](docs/R
 
 [Measure the 65″ LG C6](https://klaus.co.nz/apps/tv-room-simulator/?layout=pair&size=65&view=measure) or pick any size and model in **TV**. Width and height include the frame and exclude the stand. Choose **Measure** to see where to tape the bottom, centre and top for your console, wheeled stand or wall mount. **Check a space** compares the available width and height against the TV, optionally including its own stand. Leave room for cables and ventilation as specified by the manufacturer.
 
+### Compare reflections from your seat
+
+Choose **65″ → Samsung S90H · Glare Free**. In **Sun**, compare the matte Samsung and glossy LG C6 on the same TV. Move the divider, change seats and try the blinds open and closed. **Compare TVs** also shows the same frame side by side. Applying a TV keeps the blind settings you tried. Undo restores the previous model and shades.
+
+For a repeatable example, add `?layout=pair&model=QA65S90HASXNZ&view=sun&camera=seat&clock=13:30&shades=100&compare=wipe` to the app URL. Use `compare=tv` to open both previews. Both links load a sample layout, so save a custom layout first.
+
+The [Samsung NZ specification](https://www.samsung.com/nz/tvs/oled-tv/s90h-65-inch-4k-smart-tv-qa65s90hasxnz/) gives the case and stand dimensions. The mounting pattern is 300 × 200 mm. Enter the actual lower hole height in **Measure** for bracket estimates. [PB Tech](https://www.pbtech.co.nz/product/TVSAM726565/Samsung-S90H-65-OLED-Glare-Free-4K-Vision-AI-Smart) supplied the dated price. [Tom’s Guide](https://www.tomsguide.com/tvs/oled-tvs/lg-c6-vs-samsung-s90h-after-testing-both-heres-the-oled-tv-to-buy) and [ChooseTV](https://www.choose.tv/us/tv/reviews/samsung/samsung-s90h-woled_AJI/65) tested overseas samples. The S90H uses a matte WOLED approximation. Panel type can differ by market, and the reflection width and strength are illustrative.
+
 In the sample lounge, **Room → Wall art** lets you set the centre of the frames to your eye level, restore their original heights or clear the walls. Frames that would overlap the TV are set aside.
 
 ### Check the kitchen doorway
@@ -151,7 +159,7 @@ All ten diagonals reference individual [Samsung New Zealand models](src/screens.
 
 Upholstery, carpet, timber, paint and metal use scale-dependent detail in object space. As in [Mapsynth](https://github.com/xirtus/Mapsynth), fine detail fades below the pixel footprint. The material code is original. Glass uses an approximate [Fresnel response](https://phys.libretexts.org/Bookshelves/Optics/BSc_Optics_%28Konijnenberg_Adam_and_Urbach%29/01%3A_Basic_Electromagnetic_and_Wave_Optics/1.10%3A_Reflection_and_Transmission_at_an_Interface) with a nominal refractive index of 1.5. The exterior is illustrative.
 
-In Sun, the screen traces first-wall rays at each rendered fragment for the selected eye. Sampling 153 points separately gives approximate visible and illuminated areas. No weather, room-side reflection blockers, slat gaps or neighbouring buildings are inferred. Direct sun and a mirror path are separate tests. With a tested 65″ model, the preview interpolates relative brightness loss quadratically between straight ahead and one overseas 45° measurement and holds it beyond 45°. The coating spread, reflected intensity and nominal UHD grid are illustrative. The app cannot reproduce measured HDR, subpixel masks, coating chemistry, black levels or a calibrated display on the visitor’s screen.
+In Sun, the screen traces first-wall rays at each rendered fragment for the selected eye. Sampling 153 points separately gives approximate visible and illuminated areas. No weather, room-side reflection blockers, slat gaps or neighbouring buildings are inferred. Direct sun and a mirror path are separate tests. For tested 65″ models, the preview fits a cosine-power curve to straight ahead and one overseas 45° measurement. Losses beyond that angle are extrapolated. The coating spread, reflected intensity and nominal UHD grid are illustrative. The app cannot reproduce measured HDR, subpixel masks, coating chemistry, black levels or a calibrated display on the visitor’s screen.
 
 ## Contributing
 

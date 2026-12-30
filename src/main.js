@@ -3,6 +3,7 @@ import { units } from './units.js'
 import { bindUnitControls, lengthSlider, readSlider } from './unit-controls.js'
 import { finishesForRoom } from './surfaces.js'
 import { installGlass } from './glass-blocks.js'
+import { viewerContrast } from './daylight.js'
 import { bindSun } from './sun-panel.js'
 import { bindPlan } from './plan-panel.js'
 import { bindOptions } from './options-panel.js'
@@ -26,13 +27,7 @@ import { cameraBearing, coveringsFor, daylightOpenings } from './window-light.js
 import { bearingText } from './solar.js'
 import { bindMovement, turnHead, walkDelta, walkObstacles, walkStep } from './navigation.js'
 import { createSweetSpotField } from './sweet-spot.js'
-import {
-  PANEL_CLASSES,
-  panelOpticsFor,
-  computeACR,
-  computePPD,
-  contentFrame,
-} from './photometry.mjs'
+import { PANEL_CLASSES, panelOpticsFor, computePPD, contentFrame } from './photometry.mjs'
 import {
   buildShareUrl,
   decodeShareHash,
@@ -110,7 +105,7 @@ import {
 } from './mount.js'
 import { pointerNDC, startLook, dragLook } from './pointer.mjs'
 import { groupLayout, groupExamples, fitAtAngle } from './sightlines.js'
-import { device, byModel, resizeTV } from './models.js'
+import { device, byModel, resizeTV, chooseTV, comparisonPartner } from './models.js'
 import {
   roll,
   travel as standTravel,
@@ -585,6 +580,17 @@ export async function start() {
     s = preset(query.get('layout'))
   if (sizes.includes(+query.get('size'))) {
     resizeTV(s, +query.get('size'))
+  }
+  const requestedTV = byModel(query.get('model'))
+  const validTV =
+    requestedTV?.brand && (!query.has('size') || requestedTV.diagonal === +query.get('size'))
+  if (validTV) {
+    s.abCompare = false
+    chooseTV(s, requestedTV)
+    if (query.get('compare') === 'wipe' && comparisonPartner(requestedTV)) {
+      s.abCompare = true
+      s.abSplitPos = 0.5
+    }
   }
   if (demo && query.has('doors')) s.kitchenDoors = readDoors(query.get('doors'))
   const cartStudy = cartLink(s, query, spec(), W, D)
@@ -1184,7 +1190,6 @@ export async function start() {
     sofas = seatIds(s, originalSeats)
     if (!sofas.includes(s.sofa)) s.sofa = sofas[0]
     useSeat(s, s.sofa, s.seat)
-    actors = peopleModels(s, inside() && !tour)
     if (inspection && (inspection !== s.selected || P(s.selected).hide || mode !== '3d')) fit()
   }
 
@@ -1217,6 +1222,8 @@ export async function start() {
       useSeat(s, s.people[0].sofa, s.people[0].seat)
     refreshSeats()
     align()
+    // Aim each head after the new TV pose and seated eye height are known.
+    actors = peopleModels(s, inside() && !tour)
     for (const id of speakers) P(id).hide = s.audio !== 'pair'
     if (s.audio !== 'pair' && speakers.includes(s.selected)) s.selected = 'tv'
     for (const k of other) {
@@ -1642,18 +1649,49 @@ export async function start() {
     return Math.round(65 + 240 * open) + (s.roomLights ? 40 : 0)
   }
 
-  function currentSpecularNits() {
-    const focusIdx = daylightUI?.frame?.focus
-    const row = Number.isInteger(focusIdx) ? daylightUI?.frame?.data?.rows?.[focusIdx] : null
-    return Number.isFinite(row?.specularNits) ? row.specularNits : 0
+  function currentContrast(panel) {
+    const f = daylightUI.frame
+    const hit = f?.data.rows[f.focus]
+    return viewerContrast(
+      panel,
+      s.tvBrightness,
+      hit?.incidence ?? {
+        ambientLux: currentAmbientLux(),
+        cosTheta3D: Math.cos(clamp(metrics.incidence ?? metrics.off, 0, 89) * rad),
+      },
+    )
   }
 
-  function scaledPanelSdrNits(modelOrOptics) {
-    const gain = Number.isFinite(s.tvBrightness)
-      ? Math.pow(clamp(s.tvBrightness / 65, 0, 1.54), 1.35)
-      : 1
-    const base = modelOrOptics?.nits?.[0] ?? modelOrOptics?.sdrNits ?? 355
-    return Math.max(1, base * gain)
+  const formatContrast = (ratio) => (ratio >= 999 ? '1000+:1' : Math.round(ratio) + ':1')
+  function refreshContrast() {
+    if (!metrics) return
+    const label = $('readings').querySelector('[data-contrast]')
+    const spA = spec()
+    const acrA = currentContrast(spA)
+    if (label) {
+      label.textContent = formatContrast(acrA.acr) + ' ACR'
+      label.parentElement.classList.toggle(
+        'hot',
+        Number(label.dataset.contrast) < 42 || acrA.acr < 20,
+      )
+    }
+    if (!s.abCompare || !$('abMetrics')) return
+    const refB = resolveAbTarget(s)
+    const tag = (p) =>
+      p.series ? [p.brand || 'Samsung', p.series].join(' ') : panelOpticsFor(p).tech
+    const acrB = currentContrast(refB)
+    $('abMetrics').textContent =
+      'A · ' +
+      tag(spA) +
+      ' ' +
+      formatContrast(acrA.acr) +
+      ' ACR · B · ' +
+      tag(refB) +
+      ' ' +
+      formatContrast(acrB.acr) +
+      ' ACR at ' +
+      currentAmbientLux() +
+      ' lx'
   }
 
   function overlay() {
@@ -1847,27 +1885,8 @@ export async function start() {
           const optA = panelOpticsFor(sp)
           const refB = resolveAbTarget(s)
           const optB = panelOpticsFor(refB)
-          const lux = currentAmbientLux()
-          const specNits = currentSpecularNits()
-          const cosT = Math.cos(clamp(m.incidence ?? m.off, 0, 85) * rad)
-          const acrA = Math.round(
-            computeACR({
-              sdrNits: scaledPanelSdrNits(sp),
-              ambientLux: lux,
-              specularNits: specNits,
-              cosTheta3D: cosT,
-              modelOrClass: optA,
-            }).acr,
-          )
-          const acrB = Math.round(
-            computeACR({
-              sdrNits: scaledPanelSdrNits(optB),
-              ambientLux: lux,
-              specularNits: specNits,
-              cosTheta3D: cosT,
-              modelOrClass: optB,
-            }).acr,
-          )
+          const acrA = Math.round(currentContrast(sp).acr)
+          const acrB = Math.round(currentContrast(refB).acr)
           const tagA = sp.series ? [sp.brand || 'Samsung', sp.series].join(' ') : optA.tech
           const tagB =
             typeof refB === 'object' && refB.series
@@ -1875,18 +1894,17 @@ export async function start() {
               : optB.tech
           const leftTag = face.point(Math.min(splitU - 0.18, -actW * 0.24), actH / 2 + 0.06)
           const rightTag = face.point(Math.max(splitU + 0.18, actW * 0.24), actH / 2 + 0.06)
-          text(
-            xy([leftTag[0], leftTag[2]], leftTag[1]),
-            `A · ${tagA} (${acrA >= 999 ? '1000+' : acrA}:1)`,
-            '#19293e',
-            10,
-          )
-          text(
-            xy([rightTag[0], rightTag[2]], rightTag[1]),
-            `B · ${tagB} (${acrB >= 999 ? '1000+' : acrB}:1)`,
-            green,
-            10,
-          )
+          const left = xy([leftTag[0], leftTag[2]], leftTag[1])
+          const right = xy([rightTag[0], rightTag[2]], rightTag[1])
+          const gap = Math.abs(left[0] - right[0])
+          const label = (side, full, series, acr) =>
+            gap < 72
+              ? side
+              : gap < 164
+                ? side + ' · ' + (series?.length <= 7 ? series : full.split(' ')[0])
+                : `${side} · ${full} (${acr >= 999 ? '1000+' : '≈' + acr}:1)`
+          text(left, label('A', tagA, sp.series, acrA), '#19293e', 10)
+          text(right, label('B', tagB, refB?.series, acrB), green, 10)
         }
       }
     }
@@ -2355,16 +2373,6 @@ export async function start() {
           offAxisRad: (m.incidence ?? m.off) * rad,
         }),
     )
-    const cosT = Math.cos(clamp(m.incidence ?? m.off, 0, 85) * rad)
-    const acrInfo = computeACR({
-      sdrNits: scaledPanelSdrNits(sp),
-      ambientLux: currentAmbientLux(),
-      specularNits: currentSpecularNits(),
-      cosTheta3D: cosT,
-      modelOrClass: sp,
-    })
-    const acrText = acrInfo.acr >= 999 ? '1000+:1' : Math.round(acrInfo.acr) + ':1'
-
     $('readings').innerHTML = (
       social
         ? [
@@ -2388,12 +2396,7 @@ export async function start() {
             ['Off-axis', angle(m.off), m.off > 35],
             ['Head turn', angle(m.turn), m.turn > 35],
             ['Vertical angle', signed(m.tilt), Math.abs(m.tilt) > 15 || m.top > 30],
-            [
-              'Acuity · ACR',
-              m.behind ? '—' : ppd + ' PPD',
-              ppd < 42 || acrInfo.acr < 20,
-              acrText + ' ACR',
-            ],
+            ['Acuity · ACR', m.behind ? '—' : ppd + ' PPD', ppd < 42, 'ACR'],
           ]
     )
       .map(
@@ -2405,7 +2408,11 @@ export async function start() {
           '</span><b>' +
           v +
           '</b>' +
-          (sub ? '<small>' + sub + '</small>' : '') +
+          (sub === 'ACR'
+            ? '<small data-contrast="' + ppd + '"></small>'
+            : sub
+              ? '<small>' + sub + '</small>'
+              : '') +
           '</div>',
       )
       .join('')
@@ -2625,37 +2632,6 @@ export async function start() {
       const pct = Math.round((s.abSplitPos ?? 0.5) * 100)
       $('abWipeSlider').value = pct
       $('abWipeVal').textContent = pct + '%'
-      if (s.abCompare && metrics) {
-        const spA = spec()
-        const optA = panelOpticsFor(spA)
-        const refB = resolveAbTarget(s)
-        const optB = panelOpticsFor(refB)
-        const lux = currentAmbientLux()
-        const specNits = currentSpecularNits()
-        const cosT = Math.cos(clamp(metrics.incidence ?? metrics.off, 0, 85) * rad)
-        const acrA = computeACR({
-          sdrNits: scaledPanelSdrNits(spA),
-          ambientLux: lux,
-          specularNits: specNits,
-          cosTheta3D: cosT,
-          modelOrClass: optA,
-        })
-        const acrB = computeACR({
-          sdrNits: scaledPanelSdrNits(optB),
-          ambientLux: lux,
-          specularNits: specNits,
-          cosTheta3D: cosT,
-          modelOrClass: optB,
-        })
-        const tagA = spA.series ? [spA.brand || 'Samsung', spA.series].join(' ') : optA.tech
-        const tagB =
-          typeof refB === 'object' && refB.series
-            ? [refB.brand || 'Samsung', refB.series].join(' ')
-            : optB.tech
-        const fmtAcr = (v) => (v >= 999 ? '1000+:1' : Math.round(v) + ':1')
-        $('abMetrics').textContent =
-          `A (${tagA}): ${fmtAcr(acrA.acr)} ACR · B (${tagB}): ${fmtAcr(acrB.acr)} ACR at ${lux} lx`
-      }
     }
     if ($('sofaFov')) {
       const nat = Boolean(s.sofaNaturalFov || s.naturalFov)
@@ -2669,6 +2645,7 @@ export async function start() {
     refreshPanel()
     viewData = refreshStudy(tab, mode)
     daylightUI.refresh(tab)
+    if (!daylightUI.frame) refreshContrast()
     $('tourBulbs').checked = s.roomLights
     updateBrightness()
     $('people').hidden = tab !== 'people'
@@ -2823,6 +2800,7 @@ export async function start() {
     const overrides = studyLight
       ? ['layout', 'size', 'lamps', 'brightness', 'shades']
       : ['layout', 'size']
+    if (validTV) overrides.push('model', 'compare')
     if (cartStudy) overrides.push('support', 'advance', 'centre')
     if (doors) overrides.push('doors')
     let nextHash = location.hash
@@ -3292,6 +3270,21 @@ export async function start() {
     schedule()
   }
   const daylightUI = bindSun({
+    applyModel,
+    refreshContrast,
+    toggleFinishSplit() {
+      const other = comparisonPartner(spec())
+      if (!other) return
+      act(() => {
+        const alreadySplit = s.abCompare && !s.panelClass && s.abModel === other.model
+        s.panelClass = ''
+        s.abCompare = !alreadySplit
+        s.abModel = other.model
+        s.abPanelClass = other.panelClass
+        if (s.abCompare) s.abSplitPos = 0.5
+      })
+      if (s.abCompare && mode !== 'seat') setMode('seat')
+    },
     state: () => s,
     privateRoom: privateRoom || !!document.querySelector('meta[name=daylight-origin]'),
     dims,
@@ -3317,6 +3310,8 @@ export async function start() {
     },
   })
 
+  $('sunWipe').oninput = $('abWipeSlider').oninput
+  $('sunWipe').onchange = $('abWipeSlider').onchange
   const levels = all('[data-brightness]').map((row) => {
     const id = row.dataset.brightness
     row.classList.add('slider', 'tvLevel')
@@ -3331,6 +3326,7 @@ export async function start() {
     input.oninput = () => {
       before ??= clone(s)
       s.tvBrightness = input.valueAsNumber
+      refreshContrast()
       updateBrightness()
       schedule()
     }
@@ -3353,16 +3349,31 @@ export async function start() {
       reset.disabled = s.tvBrightness === standardBrightness
     }
   }
-  function applyModel(tvModel) {
-    if (!tvModel || tvModel.model === spec().model) return
+  function applyModel(tvModel, covers) {
+    if (!tvModel) return
+    if (
+      !covers &&
+      tvModel.model === spec().model &&
+      !s.panelClass &&
+      !s.abCompare &&
+      !tvModel.virtualClass
+    )
+      return
     if (s.size !== tvModel.diagonal) compareSize = s.size
     act(() => {
-      s.size = tvModel.diagonal
-      s.model = tvModel.brand ? tvModel.model : undefined
+      s.abCompare = false
+      chooseTV(s, tvModel)
+      if (covers) {
+        s.coverings = structuredClone(covers)
+        const closed = 1 - daylightOpenings(dims, s.coverings).openArea
+        s.finishes = { ...s.finishes, curtains: Math.round(clamp(closed, 0, 1) * 100) }
+      }
     })
   }
   const tape = bindTape({ state: () => s, spec, changeSize, applyModel })
   const openComparison = bindComparison({
+    renderer,
+    outdoors: syncSurfaces.outdoors,
     getSolar: () => {
       daylightUI.pause()
       return (
@@ -4480,6 +4491,7 @@ export async function start() {
   if (initial === 'plan') mode = '2d'
   if (
     initial === 'seat' ||
+    (validTV && query.get('camera') === 'seat') ||
     (studyLight && (studyLight.fittings || query.get('camera') === 'seat'))
   ) {
     const visitor = s.people[Number(query.get('viewer')) - 1]

@@ -9,6 +9,7 @@ import {
   bearingText,
 } from './solar.js'
 import { lighting } from './daylight.js'
+import { byModel, comparisonPartner, lgC6, samsungS90H } from './models.js'
 import { useSeat } from './seats.js'
 import { clamp, norm } from './study.mjs'
 import { openingName, screenMap } from './comparison.js'
@@ -102,6 +103,9 @@ function sky(d, t, light) {
 
 export function bindSun({
   state,
+  applyModel,
+  refreshContrast,
+  toggleFinishSplit,
   privateRoom,
   dims,
   screen,
@@ -157,6 +161,12 @@ export function bindSun({
  <div id="sunArc" tabindex="0" aria-label="Time of day" role="slider" aria-valuemin="0" aria-valuemax="1439"></div>
  <div class="sunTime"><button id="sunPlay">▶ Day</button><input type="time" id="sunHour" aria-label="Local time"><button id="sunNow">Now</button></div>
  <div class="sunHeading"><div id="sunReadout"></div><button id="faceNorth">Face north</button></div>
+ <div id="sunFinish" class="seg" role="group" aria-label="Compare 65-inch screen finishes" hidden>
+   <button type="button" data-finish="${lgC6}">LG C6 <span>Glossy</span></button>
+   <button type="button" data-finish="${samsungS90H}">Samsung S90H <span>Glare Free</span></button>
+   <button id="sunSplit" type="button" aria-controls="sunDivider">Split<span>On TV</span></button>
+ </div>
+ <div id="sunDivider" class="slider" hidden><label for="sunWipe">Split position</label><output id="sunWipeLabel" for="sunWipe"></output><input id="sunWipe" type="range" min="5" max="95" step="1" value="50"></div>
  <div data-brightness="sunBrightness"></div>
  <div id="sunGlass"><div class="row"><h2>Blinds &amp; curtains</h2><button id="sunOpen">Open all</button><button id="sunAll">Close all</button></div>
  <small>Drag fabric in the room or use the sliders.</small>
@@ -363,6 +373,7 @@ export function bindSun({
         ' of ' +
         a.rows.length +
         ' with a window reflection path.'
+    refreshContrast()
     schedule()
   }
   function stop() {
@@ -509,6 +520,9 @@ export function bindSun({
     })
   }
   $('sunVisit').onclick = () => showSeat()
+  $('sunSplit').onclick = toggleFinishSplit
+  const finishes = root.querySelectorAll('[data-finish]')
+  for (const button of finishes) button.onclick = () => applyModel(byModel(button.dataset.finish))
   return {
     pause: stop,
     adjustCover(i, open) {
@@ -545,6 +559,25 @@ export function bindSun({
     },
     refresh(tab) {
       root.hidden = tab !== 'sun'
+      const tv = screen(),
+        other = comparisonPartner(tv),
+        s = state()
+      const split = !!(other && !s.panelClass && s.abCompare && s.abModel === other.model)
+      $('sunFinish').hidden = !other
+      $('sunSplit').setAttribute('aria-pressed', String(split))
+      $('sunDivider').hidden = !split
+      if (split) {
+        const pct = Math.round(s.abSplitPos * 100)
+        const label = tv.series + ' ' + pct + '% · ' + other.series + ' ' + (100 - pct) + '%'
+        $('sunWipe').value = pct
+        $('sunWipe').setAttribute('aria-valuetext', label)
+        $('sunWipeLabel').textContent = label
+      }
+      for (const button of finishes)
+        button.setAttribute(
+          'aria-pressed',
+          String(!s.abCompare && !s.panelClass && button.dataset.finish === tv.model),
+        )
       const on = state().roomLights
       $('sunPower').setAttribute('aria-pressed', String(on))
       $('lightState').textContent = on ? 'On' : 'Off'
