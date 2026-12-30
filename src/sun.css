@@ -8,9 +8,6 @@
   font-size: clamp(11px, 3.25vw, 13px);
   padding-inline: 2px;
 }
-#panel #tabs button svg {
-  display: none;
-}
 #tabs button[data-tab='sun']::before {
   content: '';
   width: 0.7em;

@@ -81,6 +81,42 @@
 #toneTip {
   color: #195653;
 }
+.toneModes {
+  margin: 6px 0 8px;
+  padding: 6px 9px;
+  background: #eef3fa;
+  border-radius: 8px;
+  color: #2f4362;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.planStarters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+#planEditor .planStarters button {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  min-height: 31px;
+  background: #f2f5fc;
+  color: #243b6b;
+  border: 1px solid #cbd6ea;
+  border-radius: 8px;
+}
+#planEditor .planStarters button[aria-pressed='true'] {
+  background: #223867;
+  color: #fff;
+  border-color: #223867;
+}
+#fitOpenings {
+  font-size: 12px;
+  background: #fff3e6;
+  color: #8b370c;
+  border-color: #ecc09b;
+}
 #planEditor p {
   font-size: 13px;
   line-height: 1.5;

@@ -2,6 +2,49 @@ import { createPlan, readPlan, storageKey, walls, metres } from './planner.js'
 import { units, splitFeet, joinFeet, exactMetres } from './units.js'
 import './plan.css'
 
+const STARTERS = {
+  apartment: {
+    label: 'Small Apartment',
+    width: 3.6,
+    depth: 3.4,
+    height: 2.45,
+    openings: [
+      { type: 'window', side: 'right', near: 0.55, far: 2.35, bottom: 0.65, top: 2.05 },
+      { type: 'portal', side: 'front', near: 0.2, far: 1.05, bottom: 0, top: 2.04 },
+    ],
+  },
+  fireplace: {
+    label: 'Fireplace Lounge',
+    width: 4.8,
+    depth: 4.4,
+    height: 2.65,
+    openings: [
+      { type: 'window', side: 'back', near: 0.35, far: 1.35, bottom: 0.6, top: 2.1 },
+      { type: 'window', side: 'back', near: 3.45, far: 4.45, bottom: 0.6, top: 2.1 },
+      { type: 'window', side: 'right', near: 1.1, far: 3.1, bottom: 0, top: 2.1 },
+      { type: 'portal', side: 'left', near: 0.3, far: 1.2, bottom: 0, top: 2.06 },
+    ],
+  },
+  condo: {
+    label: 'Bright Corner Condo',
+    width: 5.2,
+    depth: 4.6,
+    height: 2.75,
+    openings: [
+      { type: 'window', side: 'back', near: 0.4, far: 4.8, bottom: 0.15, top: 2.55 },
+      { type: 'window', side: 'right', near: 0.35, far: 4.15, bottom: 0.15, top: 2.55 },
+      { type: 'portal', side: 'front', near: 3.8, far: 4.75, bottom: 0, top: 2.15 },
+    ],
+  },
+  cinema: {
+    label: 'Dedicated Cinema',
+    width: 4.5,
+    depth: 5.8,
+    height: 2.55,
+    openings: [{ type: 'portal', side: 'front', near: 0.35, far: 1.25, bottom: 0, top: 2.08 }],
+  },
+}
+
 // Keep the original metres alongside each displayed pair. Switching back and
 // forth must never move a window by the rounding error of the inch readout.
 function fields(key, label, n, id) {
@@ -17,6 +60,12 @@ function fields(key, label, n, id) {
 function number(key, label, n, id = '') {
   return `<div class="lengthField"><span class="fieldName">${label}</span>
     <div class="fieldValues" data-metres="${n}">${fields(key, label, n, id)}</div></div>`
+}
+function writeGroupMetres(group, n) {
+  const primary = group.querySelector('[data-m]')
+  const label = group.previousElementSibling.textContent
+  group.dataset.metres = n
+  group.innerHTML = fields(primary.dataset.m, label, n, primary.id)
 }
 function readLength(group) {
   const primary = group.querySelector('[data-m]')
@@ -79,10 +128,15 @@ export function bindPlan({ dims, room, state }) {
   }
   dialog.innerHTML = `<form id="planForm">
    <div class="row"><h2 id="planTitle">${saved ? 'Edit my room' : 'Build my room'}</h2><button type="button" id="planCancel">Cancel</button></div>
-   <p>Measure inside the walls of a rectangular room. ${saved ? 'Your furniture stays in place where it fits. Check for overlaps after resizing.' : 'Start with a TV and a sofa, then add seats in Room.'} Your original room stays separate.</p>
+   <p>Measure inside the walls of a rectangular room, or start from a template below. Your original room stays separate.</p>
+   <div class="planStarters" role="group" aria-label="Room starter templates">
+     ${Object.entries(STARTERS)
+       .map(([k, t]) => `<button type="button" data-starter="${k}">${t.label}</button>`)
+       .join('')}
+   </div>
    <div class="row planPreferences"><label for="planUnits">Units</label><select id="planUnits" aria-label="Measurement units"></select><span>TV sizes stay in inches.</span></div>
    <div id="planTop"><div class="planDims"></div><div id="planGrid"></div></div>
-   <div class="row planExtras"><h3>Openings</h3><button type="button" id="addPane">+ Window</button><button type="button" id="addDoor">+ Door</button></div>
+   <div class="row planExtras"><h3>Openings</h3><button type="button" id="fitOpenings" hidden>Fit openings to walls</button><button type="button" id="addPane">+ Window</button><button type="button" id="addDoor">+ Door</button></div>
    <p>Measure from the corner shown on each row. Sill and top are heights above the floor. Doors lead indoors.</p>
    <div id="planOpenings"></div>
    <footer><div id="planError" role="alert"></div>
@@ -110,6 +164,51 @@ export function bindPlan({ dims, room, state }) {
       }
     }),
   })
+
+  function clampOpeningsToWalls(onlyRow = null) {
+    const topDims = inputs($('planTop'))
+    if (
+      ![topDims.width, topDims.depth, topDims.height].every((n) => Number.isFinite(n) && n >= 1.8)
+    )
+      return
+    const bySide = { back: [], right: [], front: [], left: [] }
+    for (const row of Array.from(list.children)) {
+      if (onlyRow && row !== onlyRow) continue
+      const side = row.querySelector('select').value
+      bySide[side]?.push(row)
+    }
+    for (const [side, rows] of Object.entries(bySide)) {
+      if (!rows.length) continue
+      const wallLen = wallLength(topDims, side)
+      let cursor = 0
+      for (const row of rows) {
+        const vals = inputs(row)
+        const minSpan = 0.25
+        let w = Number.isFinite(vals.size)
+          ? Math.max(minSpan, Math.min(vals.size, wallLen - 0.1))
+          : 0.85
+        let near = Number.isFinite(vals.near) ? vals.near : cursor + 0.1
+        near = Math.max(cursor, Math.min(near, Math.max(cursor, wallLen - w)))
+        if (near + w > wallLen) w = Math.max(0.12, metres(wallLen - near))
+        cursor = metres(near + w + 0.05)
+
+        let top = Number.isFinite(vals.top)
+          ? Math.min(vals.top, metres(topDims.height - 0.05))
+          : Math.min(2.1, topDims.height - 0.05)
+        top = Math.max(0.4, top)
+        writeGroupMetres(row.querySelector('[data-m="near"]').closest('.fieldValues'), metres(near))
+        writeGroupMetres(row.querySelector('[data-m="size"]').closest('.fieldValues'), metres(w))
+        writeGroupMetres(row.querySelector('[data-m="top"]').closest('.fieldValues'), metres(top))
+        const bottomEl = row.querySelector('[data-m="bottom"]')
+        if (bottomEl) {
+          let bottom = Number.isFinite(vals.bottom) ? vals.bottom : 0.55
+          bottom = Math.max(0, Math.min(bottom, metres(top - 0.2)))
+          writeGroupMetres(bottomEl.closest('.fieldValues'), metres(bottom))
+        }
+      }
+    }
+  }
+
   const validate = () => {
     const p = values()
     for (const [i, row] of Array.from(list.children).entries()) {
@@ -131,11 +230,13 @@ export function bindPlan({ dims, room, state }) {
     try {
       const plan = createPlan(p)
       $('planError').textContent = ''
+      $('fitOpenings').hidden = true
       $('planGrid').innerHTML = preview(plan)
       return plan
     } catch (e) {
       $('planGrid').textContent = 'Check measurements'
       $('planError').textContent = e.message
+      $('fitOpenings').hidden = !list.children.length
       return null
     }
   }
@@ -148,12 +249,39 @@ export function bindPlan({ dims, room, state }) {
      <button type="button">Remove</button></div>
      <div class="planDims">${number('near', 'From corner', near)}${number('size', 'Width', exactMetres(far - near))}
      ${type === 'window' ? number('bottom', 'Sill', bottom) : ''}${number('top', 'Top', top)}</div>`
-    el.querySelector('select').value = side
+    const wallSelect = el.querySelector('select')
+    wallSelect.value = side
+    wallSelect.onchange = () => {
+      clampOpeningsToWalls(el)
+      validate()
+    }
     el.querySelector('button').onclick = () => {
       el.remove()
       validate()
     }
     list.append(el)
+  }
+  function loadPreset(preset) {
+    list.replaceChildren()
+    dialog.querySelector('#planTop .planDims').innerHTML =
+      number('width', 'Width', preset.width, 'planW') +
+      number('depth', 'Depth', preset.depth, 'planD') +
+      number('height', 'Ceiling', preset.height, 'planH')
+    preset.openings.forEach(append)
+    validate()
+  }
+  for (const btn of dialog.querySelectorAll('[data-starter]')) {
+    btn.onclick = () => {
+      const preset = STARTERS[btn.dataset.starter]
+      if (!preset) return
+      for (const b of dialog.querySelectorAll('[data-starter]'))
+        b.setAttribute('aria-pressed', String(b === btn))
+      loadPreset(preset)
+    }
+  }
+  $('fitOpenings').onclick = () => {
+    clampOpeningsToWalls()
+    validate()
   }
   function add(type) {
     const p = validate()
@@ -190,6 +318,12 @@ export function bindPlan({ dims, room, state }) {
   $('planForm').oninput = (event) => {
     if (event.target.id !== 'planUnits') validate()
   }
+  $('planTop').onchange = (event) => {
+    if (event.target.matches('input') && !validate()) {
+      clampOpeningsToWalls()
+      validate()
+    }
+  }
   $('planCancel').onclick = () => dialog.close()
   $('planExport').onclick = () => {
     const p = validate()
@@ -215,15 +349,10 @@ export function bindPlan({ dims, room, state }) {
     }
   }
   function open() {
-    list.replaceChildren()
+    for (const b of dialog.querySelectorAll('[data-starter]')) b.removeAttribute('aria-pressed')
     $('planForm').reset()
     $('planUnits').value = units.system
-    dialog.querySelector('#planTop .planDims').innerHTML =
-      number('width', 'Width', start.width, 'planW') +
-      number('depth', 'Depth', start.depth, 'planD') +
-      number('height', 'Ceiling', start.height, 'planH')
-    start.openings.forEach(append)
-    validate()
+    loadPreset(start)
     dialog.showModal()
     dialog.scrollTop = 0
   }
@@ -231,10 +360,7 @@ export function bindPlan({ dims, room, state }) {
     if (!dialog.open) return
     for (const group of dialog.querySelectorAll('.fieldValues')) {
       const n = readLength(group)
-      const primary = group.querySelector('[data-m]')
-      const label = group.previousElementSibling.textContent
-      group.dataset.metres = n
-      group.innerHTML = fields(primary.dataset.m, label, n, primary.id)
+      writeGroupMetres(group, n)
     }
     validate()
   }

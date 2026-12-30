@@ -27,7 +27,8 @@ export function readSlider(input) {
 export function bindUnitControls(redraw) {
   const header = $('units')
   const builder = $('planUnits')
-  builder.replaceChildren(...Array.from(header.options, (option) => option.cloneNode(true)))
+  if (builder && header)
+    builder.replaceChildren(...Array.from(header.options, (option) => option.cloneNode(true)))
   try {
     setUnits(localStorage.getItem(preferenceKey))
   } catch {

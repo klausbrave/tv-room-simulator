@@ -112,6 +112,35 @@
 .choiceOptions label {
   min-width: 0;
 }
+.socketOffsetGroup {
+  min-width: 0;
+}
+.socketInputs {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.socketInputs label {
+  position: relative;
+  flex: 1;
+}
+.socketInputs label[hidden] {
+  display: none;
+}
+.socketInputs input {
+  margin-top: 0;
+  padding-right: 22px;
+}
+.socketInputs span {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #505e76;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
 #choices article {
   display: grid;
   grid-template-columns: 30% 1fr;

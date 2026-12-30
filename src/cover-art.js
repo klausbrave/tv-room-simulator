@@ -19,26 +19,51 @@ export function coverArt(dialog, books) {
   }
   async function lookup(b, manual = false) {
     const id = b.isbn
-    if (manual) requested.add(id)
+    if (manual) {
+      requested.add(id)
+      if (!missed.has(id)) caption.textContent = hint
+    }
     if (images.has(id)) return images.get(id)
     if (loading.has(id)) return loading.get(id)
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offlineErr = Object.assign(
+        new Error('Offline — connect to look up Open Library covers.'),
+        { code: 'offline' },
+      )
+      caption.textContent = offlineErr.message
+      throw offlineErr
+    }
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.referrerPolicy = 'no-referrer'
-    img.src = 'https://covers.openlibrary.org/b/isbn/' + id + '-L.jpg?default=false'
+    // Omit ?default=false so Open Library returns a 1×1 placeholder on missing ISBNs,
+    // distinguishing absent editions (< 50 px) from network or CSP blocks.
+    img.src = 'https://covers.openlibrary.org/b/isbn/' + encodeURIComponent(id) + '-L.jpg'
     recent.push(Date.now())
     const promise = img
       .decode()
-      .then(() => {
-        if (img.width < 50) throw new Error('Missing cover')
-        images.set(id, img)
-        missed.delete(id)
-        return img
-      })
-      .catch((error) => {
-        missed.add(id)
-        throw error
-      })
+      .then(
+        () => {
+          if (img.naturalWidth < 50 || img.width < 50) {
+            missed.add(id)
+            throw Object.assign(new Error('No Open Library cover listed for ISBN ' + id), {
+              code: 'missing',
+            })
+          }
+          images.set(id, img)
+          missed.delete(id)
+          return img
+        },
+        () => {
+          const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+          const code = offline ? 'offline' : 'network'
+          const message = offline
+            ? 'Offline — connect to look up Open Library covers.'
+            : 'Open Library cover request failed or was blocked.'
+          caption.textContent = message
+          throw Object.assign(new Error(message), { code })
+        },
+      )
       .finally(() => loading.delete(id))
     loading.set(id, promise)
     return promise

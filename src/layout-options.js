@@ -31,6 +31,20 @@ export function plugDistance(tv, dims, socket) {
   const [x, z] = wallPoint(socket.side, socket.offset, dims)
   return Math.hypot(tv.x - x, tv.z - z)
 }
+
+// Ceiling-clamped support height bounds in centimetres (max >= min guaranteed).
+export function heightLimits(state, panel, H = 2.72) {
+  if (state?.cart) return [Math.round(cartSpec.min * 100), Math.round(cartSpec.max * 100)]
+  if (!state?.wall) {
+    const standH = panel?.withStand ?? (panel ? (panel.lift || 0) + panel.h : 0.9)
+    const hi = Math.max(32, Math.min(86, Math.floor((H - standH - 0.02) * 100)))
+    return [32, hi]
+  }
+  const half = (panel?.h ?? 0.83) / 2
+  const lo = Math.max(55, Math.ceil(half * 100) + 2)
+  const hi = Math.max(lo, Math.min(230, Math.floor((H - half - 0.02) * 100)))
+  return [lo, hi]
+}
 const isSeat = (p) => p.kind || p.seating
 const inside = (p, { W, D }) =>
   Math.min(p.x, W - p.x) >= span(p, [1, 0]) - 1e-6 &&
@@ -74,12 +88,10 @@ export function optionsForRoom(s, panel, dims, solids, setting, mount, move) {
   const cart = mount === 'cart'
   mount = mount === true || mount === 'wall'
   const wheelCentre = cartHeight(Math.round(centre * 100) / 100)
-  const base = clamp(Math.round(stand * 100) / 100, 0.32, 0.86)
-  const height = clamp(
-    Math.round(centre * 100) / 100,
-    Math.max(0.55, Math.ceil(panel.h * 50) / 100 + 0.02),
-    Math.min(2.3, Math.floor((H - panel.h / 2 - 0.02) * 100) / 100),
-  )
+  const [minBaseCm, maxBaseCm] = heightLimits({ wall: false, cart: false }, panel, H)
+  const [minWallCm, maxWallCm] = heightLimits({ wall: true, cart: false }, panel, H)
+  const base = clamp(Math.round(stand * 100) / 100, minBaseCm / 100, maxBaseCm / 100)
+  const height = clamp(Math.round(centre * 100) / 100, minWallCm / 100, maxWallCm / 100)
   const cabinet = [1.3, 1.6, 1.8, 1.9, 2.2].find((w) => w >= Math.max(panel.w, panel.footWidth))
   const w = mount ? panel.w : cart ? Math.max(panel.w, cartSpec.width) : cabinet
   const excluded = [],

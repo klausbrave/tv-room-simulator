@@ -9,7 +9,9 @@
     "dev": "vite",
     "test": "node --test",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "format": "prettier --write index.html vite.config.js package.json tsconfig.json \"test/**/*.js\" \"src/**/*.{js,mjs,css,json}\" \"!src/garden.js\" \"!src/interior.js\" \"!src/reading-table.css\" \"!src/volumes.js\"",
+    "format:check": "prettier --check index.html vite.config.js package.json tsconfig.json \"test/**/*.js\" \"src/**/*.{js,mjs,css,json}\" \"!src/garden.js\" \"!src/interior.js\" \"!src/reading-table.css\" \"!src/volumes.js\""
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",

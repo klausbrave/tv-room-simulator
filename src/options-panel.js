@@ -4,7 +4,7 @@ import { plan } from './comparison.js'
 import { walls } from './planner.js'
 import { bearingText } from './solar.js'
 import { acoustics } from './acoustics.js'
-import { units } from './units.js'
+import { units, splitFeet, joinFeet, exactMetres, tapeMeasure } from './units.js'
 import { mountShape } from './mount.js'
 import './options.css'
 
@@ -52,7 +52,12 @@ export function bindOptions({
  )
    .map(([k, v]) => '<option value="' + k + '">' + v + '</option>')
    .join('')}</select></label>
- <label><span id="socketCorner">From corner</span><input id="socketPos" type="number" step="any" inputmode="decimal" min="0" required></label></div>
+ <div class="socketOffsetGroup"><span id="socketCorner">From corner</span>
+  <div class="socketInputs">
+   <label id="socketFeetWrap" hidden><input id="socketFeet" type="number" step="1" min="0" inputmode="numeric" aria-label="Power point feet"><span>ft</span></label>
+   <label><input id="socketPos" type="number" step="any" inputmode="decimal" min="0" required aria-label="Power point offset"><span id="socketUnit">m</span></label>
+  </div>
+ </div></div>
  <p>Power distances are straight lines across the plan. Allow for the real route, furniture, outlet height and cable slack.</p></details>
  <div id="choices"></div>
  <p id="excludedOptions"></p>
@@ -84,6 +89,31 @@ export function bindOptions({
       dialog.close()
       fn()
     }
+  function syncSocketFields() {
+    const imp = units.imperial
+    $('socketFeetWrap').hidden = !imp
+    $('socketUnit').textContent = imp ? 'in' : 'm'
+    if (!Number.isFinite(offset)) {
+      $('socketFeet').value = ''
+      $('socketPos').value = ''
+      return
+    }
+    if (imp) {
+      const [ft, ins] = splitFeet(Math.max(0, offset), 1)
+      $('socketFeet').value = ft
+      $('socketPos').value = ins
+    } else {
+      $('socketPos').value = exactMetres(offset)
+    }
+  }
+  function readSocketOffset() {
+    if (units.imperial) {
+      const ft = $('socketFeet').value === '' ? 0 : $('socketFeet').valueAsNumber
+      const ins = $('socketPos').value === '' ? 0 : $('socketPos').valueAsNumber
+      return joinFeet(ft, ins)
+    }
+    return $('socketPos').valueAsNumber
+  }
   function note(i) {
     chosen = i
     const o = list[i],
@@ -95,15 +125,30 @@ export function bindOptions({
     const worst =
       a.rows.find((r) => r.m.behind) ||
       a.rows.reduce((b, r) => (r.block.covered > b.block.covered ? r : b))
+    const shape = s.wall ? mountShape(s, p) : null
+    const torqueNm = shape
+      ? Math.round(
+          Number.isFinite(shape.torqueNm) ? shape.torqueNm : p.weight * 9.80665 * shape.toFace,
+        )
+      : 0
     const copy = [
       'TV Room Simulator · ' + (i ? walls[s.side] + ' wall' : 'Current room'),
       m(W) + ' wide × ' + m(D) + ' deep × ' + m(H) + ' ceiling',
-      s.size + '″ ' + p.model + ' · ' + length(p.w) + ' wide × ' + length(p.h) + ' high without stand',
+      s.size +
+        '″ ' +
+        p.model +
+        ' · ' +
+        length(p.w) +
+        ' wide × ' +
+        length(p.h) +
+        ' high without stand',
       'Weight on feet · ' + units.weight(p.weight) + '. VESA · ' + p.vesa + ' mm.',
       s.wall
         ? 'Wall mount · centre ' +
-          length(s.centre) +
-          ' above floor. ' +
+          tapeMeasure(s.centre, units.system) +
+          ' (bottom ' +
+          tapeMeasure(s.centre - p.h / 2, units.system) +
+          ') above floor. ' +
           (s.swivel || s.tvTilt
             ? 'Swivel ' +
               Math.abs(s.swivel) +
@@ -113,16 +158,20 @@ export function bindOptions({
               Math.abs(s.tvTilt) +
               '°' +
               (s.tvTilt ? (s.tvTilt > 0 ? ' down' : ' up') : '') +
-              '. Estimated wall to screen centre ' +
-              length(mountShape(s, p).toFace) +
-              '. '
+              '. Reach ' +
+              length(shape.toFace) +
+              ', static torque ~' +
+              torqueNm +
+              ' N·m. '
             : '') +
-          'Verify bracket, fixings and wall.'
+          (torqueNm > 200
+            ? 'WARNING: High cantilever torque — anchor into two wall studs. '
+            : 'Verify bracket, fixings and wall.')
         : s.cart
           ? 'Rolling stand · ' +
             units.dimensions(cartSpec.width, cartSpec.depth) +
             ' base. Screen centre ' +
-            length(s.centre) +
+            tapeMeasure(s.centre, units.system) +
             ' above floor. Verify VESA offset, load and brakes.'
           : 'Console · ' +
             length(s.cabinet) +
@@ -141,9 +190,9 @@ export function bindOptions({
             ? 'Screen extends beyond the console.'
             : '',
       'Eye-level target · centre ' +
-        length(a.heights.centre) +
+        tapeMeasure(a.heights.centre, units.system) +
         ', console top ' +
-        length(a.heights.stand) +
+        tapeMeasure(a.heights.stand, units.system) +
         ' with these feet.',
       'Centres measured from left and top walls',
       'TV · ' + m(t.x) + ' across, ' + m(t.z) + ' down, yaw ' + Math.round(t.a) + '°',
@@ -228,27 +277,39 @@ export function bindOptions({
       .join('')
     note(chosen)
   }
-  const socketNumber = (n) => (units.imperial ? units.shortNumber(n, 2) : n)
   function refreshUnits() {
     $('roomIdentity').textContent = name + ' · ' + units.roomSize(W, D)
     $('doorClearance').textContent = units.length(0.6)
-    $('socketPos').value = Number.isFinite(offset) ? socketNumber(offset) : ''
+    syncSocketFields()
     if (dialog.open) render()
   }
   function point() {
     const side = $('socketWall').value,
       input = $('socketPos'),
+      feetInput = $('socketFeet'),
       limit = side === 'left' || side === 'right' ? D : W
     input.disabled = !side
-    input.max = socketNumber(limit)
-    const unit = units.imperial ? 'in' : 'm'
-    $('socketCorner').textContent = 'From ' + (side ? from(side) : 'corner') + ' (' + unit + ')'
-    socket =
-      side && input.validity.valid && offset >= 0 && offset <= limit ? { side, offset } : null
+    feetInput.disabled = !side
+    if (units.imperial) {
+      const [maxFt] = splitFeet(limit, 1)
+      feetInput.max = maxFt + 1
+      input.max = 11.99
+    } else {
+      input.max = exactMetres(limit)
+    }
+    $('socketCorner').textContent = 'From ' + (side ? from(side) : 'corner')
+    const valid =
+      side &&
+      input.validity.valid &&
+      (!units.imperial || feetInput.validity.valid) &&
+      Number.isFinite(offset) &&
+      offset >= 0 &&
+      offset <= limit + 1e-6
+    socket = valid ? { side, offset: Math.min(limit, offset) } : null
     $('socketStatus').textContent = socket
       ? '· ' + walls[side] + ' wall, ' + m(socket.offset)
       : side
-        ? '· enter 0 to ' + input.max + ' ' + unit
+        ? '· enter 0 to ' + m(limit)
         : '· optional'
     try {
       if (socket || !side) localStorage.setItem(storage, JSON.stringify(socket))
@@ -290,14 +351,16 @@ export function bindOptions({
     display()
   }
   $('tryMount').onchange = $('tryMove').onchange = render
-  $('socketWall').onchange = $('socketPos').oninput = (event) => {
-    if (event.target.id === 'socketPos') {
-      const value = event.target.valueAsNumber
-      offset = units.imperial ? units.fromShort(value) : value
-    }
-    point()
-    display()
-  }
+  $('socketWall').onchange =
+    $('socketPos').oninput =
+    $('socketFeet').oninput =
+      (event) => {
+        if (event.target.id === 'socketPos' || event.target.id === 'socketFeet') {
+          offset = readSocketOffset()
+        }
+        point()
+        display()
+      }
   $('choices').onclick = (e) => {
     if (e.target.dataset.arrange) {
       dialog.close()
@@ -328,6 +391,7 @@ export function bindOptions({
   function open() {
     const s = state()
     daylightUI.pause()
+    syncSocketFields()
     $('tryMove').replaceChildren(
       new Option('Move ' + label(s.sofa), 'move'),
       new Option('Keep seats fixed', 'keep'),

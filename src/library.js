@@ -58,7 +58,9 @@ function jacket(b, mini = false) {
       if (lines.length <= maxLines && lines.every((l) => g.measureText(l).width < 570)) break
       size -= 2
     } while (size > 25)
-    lines.forEach((l, j) => g.fillText(l, 396, y + (j - (lines.length - 1) * 0.5) * size * 1.13, 570))
+    lines.forEach((l, j) =>
+      g.fillText(l, 396, y + (j - (lines.length - 1) * 0.5) * size * 1.13, 570),
+    )
   }
   textBlock(
     style === 1 || style === 5 ? b.title.toUpperCase() : b.title,
@@ -472,8 +474,17 @@ export async function library(root, local, onDraw) {
       el('bookCredit').textContent =
         'Cover via Open Library · ISBN ' + b.isbn + '. This edition may differ from your copy.'
       draw()
-    } catch {
-      if (clothes === outfit) button.textContent = 'Cover unavailable for this edition'
+    } catch (err) {
+      if (clothes !== outfit) return
+      if (err?.code === 'missing') {
+        button.textContent = 'No Open Library cover for this ISBN'
+      } else if (err?.code === 'offline') {
+        button.disabled = false
+        button.textContent = 'Offline · retry Open Library cover'
+      } else {
+        button.disabled = false
+        button.textContent = 'Cover unreachable · retry lookup'
+      }
     }
   }
   function pick(k) {
@@ -615,12 +626,20 @@ export async function library(root, local, onDraw) {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    if (selected < 0) scroll((-clamp(e.deltaY * (e.deltaMode === 1 ? 19 : 1), -165, 165) * spanY) / h)
+    if (selected < 0)
+      scroll((-clamp(e.deltaY * (e.deltaMode === 1 ? 19 : 1), -165, 165) * spanY) / h)
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
-    down = { x: e.clientX, y: e.clientY, startY: goal, yaw, pitch, slot: selected < 0 ? hit(e) : -1 }
+    down = {
+      x: e.clientX,
+      y: e.clientY,
+      startY: goal,
+      yaw,
+      pitch,
+      slot: selected < 0 ? hit(e) : -1,
+    }
   }
   canvas.onpointermove = (e) => {
     if (!down) {
@@ -639,7 +658,12 @@ export async function library(root, local, onDraw) {
     } else if (Math.hypot(x, y) > 4) scroll(down.startY + (y * spanY) / h - goal)
   }
   canvas.onpointerup = (e) => {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && selected < 0 && down.slot >= 0)
+    if (
+      down &&
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 &&
+      selected < 0 &&
+      down.slot >= 0
+    )
       pick(down.slot)
     down = null
   }
@@ -700,6 +724,9 @@ export async function library(root, local, onDraw) {
         alpha: true,
         powerPreference: 'high-performance',
       })
+      renderer.outputColorSpace = T.SRGBColorSpace
+      renderer.toneMapping = T.ACESFilmicToneMapping
+      renderer.toneMappingExposure = 1
       renderer.setPixelRatio(Math.min(2, devicePixelRatio))
       renderer.autoClear = false
       renderer.shadowMap.enabled = true

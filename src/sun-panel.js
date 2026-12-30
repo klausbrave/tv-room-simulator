@@ -206,7 +206,8 @@ export function bindSun({
   let place = loc(0),
     d,
     t,
-    enabled = false,
+    enabled = true,
+    solarActivated = Boolean(initialTime || startAtNoon),
     timer = 0,
     frame = null,
     lastTab
@@ -253,13 +254,20 @@ export function bindSun({
       a = getViews(),
       sp = screen(),
       covers = current(),
-      l = { ...solarLight(d, t, s.north), ...daylightOpenings(dims, covers) }
+      l = {
+        ...solarLight(d, t, s.north),
+        ...daylightOpenings(dims, covers),
+        lat: place.lat,
+        lon: place.lon,
+        maxAlt: Math.min(90, Math.max(5, 90 - Math.abs(place.lat) + 23.44)),
+      }
     const { closed, panes } = l
     const data = lighting(s, sp, dims, a, l),
       focus = a.focus.number - 1,
       r = data.rows[focus]
+    const frameLight = solarActivated ? l : { ...l, time: undefined, clock: l.time }
     frame = enabled
-      ? { light: l, data, focus, eye: [a.focus.m.eye[0], a.focus.eye, a.focus.m.eye[1]] }
+      ? { light: frameLight, data, focus, eye: [a.focus.m.eye[0], a.focus.eye, a.focus.m.eye[1]] }
       : null
     $('useLocalSun').hidden = enabled
     $('studioPreview').hidden = !enabled
@@ -365,6 +373,7 @@ export function bindSun({
   function setTime(value) {
     t = clamp(value, d.start, d.end - 60000)
     enabled = true
+    solarActivated = true
     paint()
   }
   function adjust(e) {
@@ -425,12 +434,14 @@ export function bindSun({
   $('studioPreview').onclick = $('useLocalSun').onclick = (event) => {
     stop()
     enabled = event.currentTarget.id === 'useLocalSun'
+    if (enabled) solarActivated = true
     paint()
   }
   date.onchange = () => {
     stop()
     changeDay(date.value, $('sunHour').value)
     enabled = true
+    solarActivated = true
     paint()
   }
   function choose(p) {
@@ -441,6 +452,7 @@ export function bindSun({
     } catch {}
     changeDay(date.value, $('sunHour').value)
     enabled = true
+    solarActivated = true
     paint()
   }
   city.onchange = () => {
@@ -458,6 +470,7 @@ export function bindSun({
   }
   $('sunFacing').oninput = (e) => {
     enabled = true
+    solarActivated = true
     $('north').value = norm(-+e.target.value)
     $('north').dispatchEvent(new Event('input'))
   }
@@ -465,9 +478,13 @@ export function bindSun({
   $('faceNorth').onclick = faceNorth
   const setCover = (i, patch, commit = true) => {
     enabled = true
+    solarActivated = true
     const next = current()
     for (const index of i === -1 ? locations : [i]) Object.assign(next[index], patch)
     editCoverings(next)
+    const closedPct = Math.round(clamp(1 - daylightOpenings(dims, next).openArea, 0, 1) * 100)
+    const s = state()
+    s.finishes = { ...s.finishes, curtains: closedPct }
     paint()
     if (commit) editCoverings()
   }
@@ -531,7 +548,10 @@ export function bindSun({
       const on = state().roomLights
       $('sunPower').setAttribute('aria-pressed', String(on))
       $('lightState').textContent = on ? 'On' : 'Off'
-      if (tab === 'sun' && lastTab !== 'sun') enabled = true
+      if (tab === 'sun' && lastTab !== 'sun') {
+        enabled = true
+        solarActivated = true
+      }
       if (tab !== 'sun') stop()
       lastTab = tab
       if (enabled || tab === 'sun') paint()

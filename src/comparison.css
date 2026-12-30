@@ -54,6 +54,25 @@
   border-bottom: 1px solid var(--rule);
   justify-content: space-between;
 }
+.tvHeadTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tvCurrencyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #41516a;
+}
+#tvLab #tvCurrency {
+  font-weight: 750;
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+}
 #tvLab h2 {
   letter-spacing: -0.6px;
   font-size: 21px;

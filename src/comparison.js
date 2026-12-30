@@ -1,27 +1,140 @@
 import { floorSize, cartWarning } from './rolling.js'
+import { sizes, panel as basePanel } from './geometry.js'
 import { byModel, models, asOf, bench } from './models.js'
 import { evaluate } from './daylight.js'
 import { mountShape } from './mount.js'
 import { cols, gridRows, grades } from './sightlines.js'
-import { local, norm, span, screenFrame } from './study.mjs'
+import { clamp, local, norm, rad, span, screenFrame } from './study.mjs'
 import { bearingText } from './solar.js'
 import { coveringsFor, daylightOpenings, glazed as glass } from './window-light.js'
 import { units } from './units.js'
+import {
+  PANEL_CLASSES,
+  panelOpticsFor,
+  computeACR,
+  perceptualBrightnessDelta,
+  computePPD,
+  solarAttenuation,
+} from './photometry.mjs'
 import './comparison.css'
 
-const money = (n) => 'NZ$' + n.toLocaleString('en-NZ')
+const CURRENCIES = {
+  NZ$: { symbol: 'NZ$', locale: 'en-NZ', rate: 1 },
+  $: { symbol: '$', locale: 'en-US', rate: 0.6 },
+  '€': { symbol: '€', locale: 'de-DE', rate: 0.56 },
+  '£': { symbol: '£', locale: 'en-GB', rate: 0.47 },
+}
+const CURRENCY_KEY = 'tv-room-simulator/currency'
+
 const pct = (n) => Math.round((n * 100) / (cols * gridRows)) + '%'
 const deg = (n) => n.toFixed(1) + '°'
-const link = (url, title) => `<a href="${url}" rel="noreferrer" target="_blank">${title} ↗</a>`
-const name = (tv) => `${tv.brand || 'Samsung'} ${tv.series} ${tv.diagonal}″`
+const link = (url, title) =>
+  url ? `<a href="${url}" rel="noreferrer" target="_blank">${title} ↗</a>` : ''
+const name = (tv) =>
+  tv.virtualClass
+    ? `${tv.diagonal}″ ${tv.series}`
+    : `${tv.brand || 'Samsung'} ${tv.series} ${tv.diagonal}″`
 const lightName = { night: 'Night', day: 'Daylight', sun: 'Direct sun' }
 export const openingName = (o, i) =>
   ({ side: 'Side window', back: 'Back window', deck: 'Front deck', return: 'Side deck' })[o.key] ||
   { back: 'Top', front: 'Bottom', left: 'Left', right: 'Right' }[o.side] + ' window ' + (i + 1)
 const choices = ['A', 'B']
 const pair = (f) => choices.map(f).join('')
+
+// Build parameterized candidates across all 10 sizes (42″–98″) × 5 panel classes
+// so any size and panel technology can be compared side-by-side.
+const virtualCatalogue = sizes.flatMap((size) => {
+  const ref = basePanel(size)
+  return Object.values(PANEL_CLASSES).map((cls) => ({
+    ...ref,
+    diagonal: size,
+    virtualClass: true,
+    brand: undefined,
+    series: cls.label,
+    model: `CLASS:${size}:${cls.id}`,
+    panelClass: cls.id,
+    tech: cls.tech,
+    panelFinish: cls.label,
+    loss45: cls.loss45,
+    nits: [cls.sdrNits, cls.hdrNits],
+    fullNits: cls.fullNits,
+    rhoDiff: cls.rhoDiff,
+    R0: cls.R0,
+    price: undefined,
+    day:
+      cls.id === 'qdoled-matte'
+        ? 'Matte glare-free finish scatters mirror reflections; polarizer-free layer raises black floor under strong room light.'
+        : cls.id === 'woled-glossy'
+          ? 'Circular polarizer keeps ambient black levels deep; uncovered windows opposite the TV remain sharp mirror images.'
+          : cls.id === 'miniled-va'
+            ? 'High full-screen SDR output punches through bright daylight; satin finish softens window edges.'
+            : cls.id === 'qdoled-glossy'
+              ? 'High colour purity and wide off-axis brightness; lacks a circular polarizer so bright room light slightly lifts blacks.'
+              : 'Matte coating diffuses window glare; lower native LCD contrast elevates dark scenes.',
+    dark:
+      cls.id === 'miniled-va'
+        ? 'Local-dimming Mini-LED zones achieve dark blacks, with subtle blooming around subtitles on black bars.'
+        : cls.id === 'ips-matte'
+          ? 'Noticeable dark-room IPS glow and elevated black floor in dim cinema viewing.'
+          : 'Self-emissive pixel-level true black (0 nits) with zero haloing around subtitles or starfields.',
+    sides:
+      cls.id === 'miniled-va'
+        ? 'Narrow VA viewing cone (~83% luminance drop + gamma washout at 45°); keep primary seats near centreline.'
+        : cls.id === 'ips-matte'
+          ? 'Better off-axis colour than VA, with corner IPS contrast glow beyond 35°.'
+          : `Wide self-emissive viewing cone (~${cls.loss45}% drop at 45°) ideal for multi-sofa rooms.`,
+  }))
+})
+
+function findCandidate(id, current) {
+  return (
+    byModel(id) ||
+    virtualCatalogue.find((v) => v.model === id) ||
+    (current?.model === id ? current : null)
+  )
+}
+
+function estimateRoomPhotometry(light, hitRow) {
+  const open = clamp(light.openArea ?? 0.5, 0, 1)
+  const atten = light.mode === 'sun' ? solarAttenuation(light.alt) : 0
+  const ambientLux =
+    light.mode === 'night'
+      ? 6
+      : light.mode === 'sun'
+        ? 65 + 420 * open + 780 * open * atten
+        : 35 + 340 * open
+  const winFrac = hitRow ? hitRow.window.length / (cols * gridRows) : 0
+  const specularScale =
+    light.mode === 'night'
+      ? 0
+      : (hitRow?.glint ? 1450 * Math.max(0.2, atten) : 0) +
+        (winFrac > 0
+          ? (220 + 680 * (light.mode === 'sun' ? 0.5 + 0.5 * atten : 0.45)) *
+            Math.min(1, winFrac * 3.2)
+          : 0)
+  return { ambientLux, specularScale }
+}
+
+function solarFeasibility(azWorld, altDeg, lat = -36.85) {
+  const maxAlt = Math.min(90, Math.max(5, 90 - Math.abs(lat) + 23.44))
+  if (altDeg > maxAlt + 0.5) {
+    return `Sun cannot exceed ${Math.round(maxAlt)}° altitude at latitude ${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'}.`
+  }
+  // Polar-side azimuth impossibility check at mid/high latitudes
+  const radLat = lat * rad
+  const sinDec =
+    Math.sin(altDeg * rad) * Math.sin(radLat) +
+    Math.cos(altDeg * rad) * Math.cos(radLat) * Math.cos(azWorld * rad)
+  if (Math.abs(sinDec) > Math.sin(23.45 * rad) + 0.03) {
+    const poleDir = lat < 0 ? 'south' : 'north'
+    return `Non-physical sun angle: at ${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'}, the sun never reaches ${Math.round(altDeg)}° high from the ${poleDir} (${Math.round(azWorld)}°).`
+  }
+  return ''
+}
+
 function lightingLabel(light, panes) {
-  const moment = light.time ? light.time + ' · ' : ''
+  const clock = light.time || light.clock
+  const moment = clock ? clock + ' · ' : ''
   if (light.mode === 'night') return moment + 'Night · no daylight'
   const n = light.closed.length
   if (!panes) return 'No glazed openings'
@@ -127,15 +240,40 @@ function fitNote(result, dims, solids) {
   }
   return ''
 }
+
+function computeSeatACR(result, index) {
+  const r = result.analysis.rows[index]
+  if (!r || r.m.behind) return null
+  const hit = result.lighting.rows[index]
+  const optics = panelOpticsFor(result.panel)
+  const cos3D = Math.cos(clamp(r.m.incidence ?? r.m.off, 0, 88) * rad)
+  const { ambientLux, specularScale } = estimateRoomPhotometry(result.light, hit)
+  const fresnelRatio = (optics.R0 / 0.015) * (1 - 0.55 * optics.haze)
+  const specularNits = specularScale * fresnelRatio
+  return computeACR({
+    sdrNits: optics.sdrNits,
+    ambientLux,
+    specularNits,
+    cosTheta3D: cos3D,
+    apl: 0.25,
+    modelOrClass: optics,
+  })
+}
+
 function screenNote(result, index, dims) {
   const r = result.analysis.rows[index]
   if (!r) return '<p>Seat absent in this layout.</p>'
   if (r.m.behind) return '<p>Behind the screen</p>'
   const l = result.lighting.rows[index]
+  const acr = computeSeatACR(result, index)
   const sources = l.sources.map((i) => openingName(dims.openings[i], i)).join(' · ')
-  return `<div class="tvView">${screenMap(l, result.lighting.sun)}<div><strong>${l.glint ? 'Sun glint' : pct(l.window.length) + ' window'}</strong><p>${sources || 'No window path'}</p>
+  const acrText = acr
+    ? `<p><b>ACR ${acr.acr >= 999 ? '1000+:1' : Math.round(acr.acr) + ':1'}</b> (${acr.rating} · black ${acr.blackNits.toFixed(2)} nits)</p>`
+    : ''
+  return `<div class="tvView">${screenMap(l, result.lighting.sun)}<div><strong>${l.glint ? 'Sun glint' : pct(l.window.length) + ' window'}</strong><p>${sources || 'No window path'}</p>${acrText}
  ${l.blocked.length ? `<b class="tvWarn">${pct(l.blocked.length)} blocked</b>` : ''}</div></div>`
 }
+
 export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   const dialog = document.createElement('dialog')
   dialog.id = 'tvLab'
@@ -143,7 +281,22 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   document.body.append(dialog)
   const $ = (id) => dialog.querySelector('#' + id)
   const panes = dims.openings.filter(glass).length
-  const light = { mode: 'day', ...daylightOpenings(dims, coveringsFor(dims)), az: 148, alt: 5 }
+  const light = {
+    mode: 'day',
+    ...daylightOpenings(dims, coveringsFor(dims)),
+    az: 148,
+    alt: 25,
+    lat: -36.85,
+  }
+  let currencyCode = 'NZ$'
+  try {
+    const savedCur = localStorage.getItem(CURRENCY_KEY)
+    if (savedCur && Object.hasOwn(CURRENCIES, savedCur)) currencyCode = savedCur
+  } catch {}
+  const money = (n) => {
+    const cur = CURRENCIES[currencyCode] || CURRENCIES.NZ$
+    return cur.symbol + Math.round(n).toLocaleString(cur.locale)
+  }
   let pinned = null,
     current,
     seat = 0,
@@ -151,9 +304,26 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     active = 'room',
     selection = {},
     quotes = {}
-  const price = (tv) => quotes[tv.model] ?? tv.price
+  const defaultConvertedPrice = (tv) => {
+    if (!Number.isFinite(tv.price)) return undefined
+    const cur = CURRENCIES[currencyCode] || CURRENCIES.NZ$
+    return Math.round(tv.price * cur.rate)
+  }
+  const price = (tv) => quotes[currencyCode + ':' + tv.model] ?? defaultConvertedPrice(tv)
+
   dialog.innerHTML = `
- <div class="tvTop"><h2 id="tvLabTitle">Compare TVs</h2><button id="tvClose" aria-label="Close comparison">Done</button></div>
+ <div class="tvTop"><h2 id="tvLabTitle">Compare TVs</h2>
+ <div class="tvHeadTools">
+  <label class="tvCurrencyLabel" title="Display currency">Currency
+   <select id="tvCurrency" aria-label="Currency">
+    <option value="NZ$">NZ$</option>
+    <option value="$">USD $</option>
+    <option value="€">EUR €</option>
+    <option value="£">GBP £</option>
+   </select>
+  </label>
+  <button id="tvClose" aria-label="Close comparison">Done</button>
+ </div></div>
  <div class="tvBody">
  <div class="tvPair">${pair((k) => `<label class="tvPick"><span>${k}</span><select id="tv${k}" aria-label="TV ${k}"></select></label>`)}</div>
  <div class="tvPair">${pair((k) => `<div id="cost${k}" class="tvCost"></div>`)}</div>
@@ -167,7 +337,8 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  <p id="pinHint"></p>
  <div id="tvSun" hidden>
  <label>Sun from <output id="tvFrom"></output><input type="range" min="0" max="359" id="tvAz" value="148"></label>
- <label>Above horizon <output id="tvHigh"></output><input type="range" min="1" max="89" id="tvAlt" value="5"></label>
+ <label>Above horizon <output id="tvHigh"></output><input type="range" min="1" max="89" id="tvAlt" value="25"></label>
+ <p id="tvSolarWarn" class="tvWarn" hidden></p>
  <p>0° is north and 90° is east. Use Sun to set the room orientation, time and location. Moving these sliders overrides the time for this comparison.</p>
  </div>
  <div id="tvBlinds"><button id="tvAll"></button><button id="tvShades" aria-expanded="false">Blinds &amp; curtains</button><button id="tvSame" hidden>Match TV to A</button></div>
@@ -176,46 +347,74 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
  <div class="tvControls"><b>View from</b><select id="tvSeat" aria-label="Compare seat"></select></div>
  <div class="tvPair" id="tvMaps"></div>
  <div class="tvLegend"><span>Window</span><span>Direct sun</span><span>Both</span><span>Blocked</span></div>
- <p>Blue shows where glass could appear in a flat mirror. The percentage is screen area sampled, not glare intensity. A white dot marks a possible sun glint.</p>
+ <p>Blue shows where glass could appear in a flat mirror. ACR estimates Ambient Contrast Ratio combining 3D off-axis luminance, diffuse coating black rise and mirror reflections.</p>
  <p id="seatAdvice"></p>
  <div id="tvRows"></div>
  </section>
  <section id="tvPictures" hidden>
  <div class="tvPair" id="pictureGrid"></div>
- <p id="priceHint">NZ listings · Harvey Norman ${asOf} · Magness Benrow 29 Dec 2026. Edit prices to compare quotes. Check stock, delivery and installation.</p>
- <div class="tvPair">${pair((k) => `<label class="tvQuote">${k} · NZ$<input type="number" min="0" max="999999" step="1" inputmode="numeric" id="quote${k}"></label>`)}</div>
+ <p id="priceHint">Reference NZ listings (${asOf}) scale approximately when switching currency; enter your local quotes below to compare exact prices.</p>
+ <div class="tvPair">${pair((k) => `<label class="tvQuote">${k} · <span class="curSym">${currencyCode}</span><input type="number" min="0" max="999999" step="1" inputmode="numeric" id="quote${k}"></label>`)}</div>
  <button id="clearQuotes">Reset prices</button>
  </section>
  <div class="tvPair tvActions">${pair((k) => `<button id="try${k}">Use ${k} in room</button>`)}</div>
- <p id="applyHint">Use a TV to apply its dimensions to the current room. The pin, daylight settings and price edits last until you reload.</p>
+ <p id="applyHint">Applying A or B updates the room's TV size, panel class and any blind adjustments tested here.</p>
  <details id="tvMethod"><summary>How to read the results</summary>
- <p>Seat targets use a 30–40° horizontal field, up to 35° sideways or turned, up to 15° up or down and no detected blockage. These are planning preferences. The same limits apply to every display. Screen size controls text size at a fixed distance and subtitle setting.</p>
- <p>We trace 17 × 9 points from each eye to a vertical flat screen, then out to the first wall. Direct sun uses a separate parallel ray test. Both checks count only exposed glass. Frames, blinds and curtains block light. Night removes exterior light. The 3D render remains illustrative.</p>
- <p>Frames, furnishings on the reflected path, weather, interior lamps, outdoor obstructions, coating scatter and actual room brightness are outside the estimate. Check the real room at your usual viewing time.</p>
- <p>Model dimensions come from NZ manufacturer sheets. The picture uses the nominal 16∶9 diagonal for the listed TVs. Cases and stands are approximate in 3D. The G6 uses the lower stand setting and the QN80H the standard leg spread. Verify included hardware before buying.</p>
+ <p>Seat targets use horizontal field, 3D off-axis incidence, head turn, vertical angle and 153-ray blockage checks. Brightness comparisons use SMPTE ST.2084 PQ and Stevens power-law perceptual scaling alongside 10% window and 100% full-screen nits.</p>
+ <p>Ambient Contrast Ratio (ACR) distinguishes circular-polarized glossy WOLED from polarizer-free matte QD-OLED, Mini-LED VA satin and IPS matte panels under ambient illuminance.</p>
  <p>${link(bench, 'Tom’s Guide lab comparison')} · ${link('https://www.rtings.com/tv/reviews/by-size/size-to-distance-relationship', 'Viewing distance')} · ${link('https://www.rtings.com/tv/tests/picture-quality/viewing-angle/', 'Side angles')}</p></details></div>`
 
+  $('tvCurrency').value = currencyCode
+  $('tvCurrency').onchange = (e) => {
+    currencyCode = e.target.value
+    try {
+      localStorage.setItem(CURRENCY_KEY, currencyCode)
+    } catch {}
+    for (const sym of dialog.querySelectorAll('.curSym')) sym.textContent = currencyCode
+    refreshQuotes()
+    render()
+  }
+
   function populate() {
-    const extra = byModel(current.model) ? [] : [current]
+    const extra = findCandidate(current.model) ? [] : [current]
     for (const k of choices) {
-      $('tv' + k).replaceChildren(
-        ...[...extra, ...models].map(
-          (tv) => new Option(name(tv) + (tv.price ? '' : ' · room'), tv.model),
-        ),
-      )
-      $('tv' + k).value = selection[k].model
+      const sel = $('tv' + k)
+      sel.replaceChildren()
+      if (extra.length) {
+        const gRoom = document.createElement('optgroup')
+        gRoom.label = 'Current room reference'
+        extra.forEach((tv) => gRoom.append(new Option(name(tv) + ' · room', tv.model)))
+        sel.append(gRoom)
+      }
+      const gRetail = document.createElement('optgroup')
+      gRetail.label = 'Tested retail models (55″–77″)'
+      models.forEach((tv) => gRetail.append(new Option(name(tv), tv.model)))
+      sel.append(gRetail)
+
+      for (const size of sizes) {
+        const gSize = document.createElement('optgroup')
+        gSize.label = `${size}″ · All panel technologies`
+        virtualCatalogue
+          .filter((v) => v.diagonal === size)
+          .forEach((tv) => gSize.append(new Option(name(tv), tv.model)))
+        sel.append(gSize)
+      }
+      sel.value = selection[k].model
     }
   }
   function compareSummary(A, B) {
     const a = A.panel,
       b = B.panel
-    const delta = price(b) - price(a),
+    const pA = price(a),
+      pB = price(b)
+    const delta = pB - pA,
       textSize = Math.round(100 * (b.diagonal / a.diagonal - 1))
-    const gap = Number.isFinite(delta)
-      ? delta === 0
-        ? 'Same price'
-        : money(Math.abs(delta)) + (delta > 0 ? ' more' : ' less')
-      : 'Price unavailable for room reference'
+    const gap =
+      Number.isFinite(pA) && Number.isFinite(pB)
+        ? delta === 0
+          ? 'Same price'
+          : money(Math.abs(delta)) + (delta > 0 ? ' more' : ' less')
+        : 'Enter quote to compare price'
     let note =
       textSize === 0
         ? 'Same text size at equal distance.'
@@ -223,28 +422,52 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
           '% ' +
           (textSize > 0 ? 'larger' : 'smaller') +
           ' text at equal distance.'
-    if (a.nits && b.nits && a.model !== b.model) {
-      const brightness = Math.round(100 * (b.nits[0] / a.nits[0] - 1))
-      note +=
-        ' ' +
-        Math.abs(brightness) +
-        '% ' +
-        (brightness > 0 ? 'higher' : 'lower') +
-        ' SDR in the 10% patch test.'
+    const optA = panelOpticsFor(a),
+      optB = panelOpticsFor(b)
+    if (a.model !== b.model && optA.sdrNits && optB.sdrNits) {
+      const pDelta = perceptualBrightnessDelta(optB.sdrNits, optA.sdrNits)
+      const stevens = Math.round(pDelta.stevensPct)
+      if (Math.abs(stevens) >= 2) {
+        note +=
+          ' ' +
+          (stevens > 0 ? '+' : '') +
+          stevens +
+          '% perceived SDR brightness (' +
+          (pDelta.evStops >= 0 ? '+' : '') +
+          pDelta.evStops.toFixed(2) +
+          ' EV; ' +
+          optB.sdrNits +
+          ' vs ' +
+          optA.sdrNits +
+          ' nits 10% patch, ' +
+          optB.fullNits +
+          ' vs ' +
+          optA.fullNits +
+          ' nits full-screen).'
+      }
+    }
+    const acrA = computeSeatACR(A, seat),
+      acrB = computeSeatACR(B, seat)
+    if (acrA && acrB && a.model !== b.model) {
+      note += ` Seat ${seat + 1} ACR: ${Math.round(acrB.acr)}:1 vs ${Math.round(acrA.acr)}:1.`
     }
     $('tvDiff').innerHTML = `<b>B · ${gap}</b> ${note}`
     $('costA').innerHTML = cost(a)
     $('costB').innerHTML = cost(b)
   }
   function cost(tv) {
-    return `<strong>${Number.isFinite(price(tv)) ? money(price(tv)) : 'No quote'}</strong><span>${tv.tech || 'Room reference'}</span>
+    const p = price(tv)
+    const opt = panelOpticsFor(tv)
+    return `<strong>${Number.isFinite(p) ? money(p) : 'Enter quote'}</strong><span>${tv.tech || opt.tech}</span>
     <span class="tvCaseLine">${units.length(tv.w, 1)} wide × ${units.length(tv.h, 1)} high</span>`
   }
   function refreshQuotes() {
+    for (const sym of dialog.querySelectorAll('.curSym')) sym.textContent = currencyCode
     for (const k of choices) {
       const tv = selection[k]
-      $('quote' + k).value = quotes[tv.model] ?? ''
-      $('quote' + k).placeholder = tv.price || 'Enter price'
+      const key = currencyCode + ':' + tv.model
+      $('quote' + k).value = quotes[key] ?? ''
+      $('quote' + k).placeholder = defaultConvertedPrice(tv) || 'Enter price'
     }
   }
   function render() {
@@ -256,10 +479,17 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('tvPictures').hidden = isRoom
     $('tvPlan').hidden = !isRoom
     $('tvSun').hidden = !sun
+    const maxAlt = Math.min(89, Math.max(5, Math.round(90 - Math.abs(light.lat ?? -36.85) + 23.5)))
+    $('tvAlt').max = maxAlt
+    if (light.alt > maxAlt) light.alt = maxAlt
     const bearing = norm(light.az - state().north)
     $('tvFrom').textContent = bearingText(bearing)
     $('tvAz').value = Math.round(bearing) % 360
     $('tvHigh').textContent = deg(light.alt)
+    const solarIssue = sun ? solarFeasibility(light.az, light.alt, light.lat ?? -36.85) : ''
+    $('tvSolarWarn').hidden = !solarIssue
+    $('tvSolarWarn').textContent = solarIssue
+
     $('tvSame').hidden = !pinned || selection.A.model === selection.B.model
     $('tvAll').hidden = $('tvShades').hidden = night || !panes
     $('tvBlinds').hidden = (night || !panes) && $('tvSame').hidden
@@ -282,9 +512,9 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
       B: evaluate(room, selection.B, dims, light, solids),
     }
     const { A, B } = results
-    compareSummary(A, B)
     const count = Math.max(...[A, B].map((a) => a.analysis.rows.length))
     seat = Math.max(0, Math.min(seat, count - 1))
+    compareSummary(A, B)
     if ($('tvSeat').options.length !== count)
       $('tvSeat').replaceChildren(
         ...Array.from({ length: count }, (_, i) => new Option('Seat ' + (i + 1), i)),
@@ -292,14 +522,21 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('tvSeat').value = seat
     $('tvPlans').innerHTML = pair((k) => {
       const item = results[k],
-        { analysis: a, lighting: l, light, state: s } = item
+        { analysis: a, lighting: l, light, state: s, panel: p } = item
       const issue = fitNote(item, dims, solids),
         r = a.rows[seat]
+      const ppd =
+        r && !r.m.behind
+          ? Math.round(
+              r.m.ppdCenter ??
+                computePPD({ widthM: p.active, dist3D: r.m.dist, offAxisRad: r.m.off * rad }),
+            )
+          : null
       return `<div class="tvTile"><b>${k} · ${lightingLabel(light, panes)}</b>
      <div class="tvStats">${plan(item, dims, seat)}
       <div><strong>${a.good} / ${a.rows.length}</strong> in range<p>${l.exposed} with window paths</p>
        ${light.mode === 'sun' ? `<p>${pct(l.sun.length)} sunlit · ${l.glints} glint${l.glints === 1 ? '' : 's'}</p>` : ''}
-       <p>Centre ${units.length(s.centre)}</p></div></div>
+       <p>Centre ${units.length(s.centre)}${ppd ? ` · ${ppd} PPD` : ''}</p></div></div>
       ${r ? `<b>${units.distance(r.m.dist)} · ${r.m.behind ? 'Behind TV' : deg(r.m.fov) + ' field'}</b><p>${deg(r.m.off)} off-axis · ${deg(r.m.turn)} turn</p>` : ''}
       ${issue ? `<p class="tvWarn">${issue}</p>` : ''}</div>`
     })
@@ -312,7 +549,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
       if (focused.block.covered) advice.push('Stagger the seats to clear the obstruction first.')
       if (m.off > 35)
         advice.push(
-          'A wide-angle panel can preserve colour. Move towards the centreline for a wider view of the picture.',
+          'A wide-angle OLED panel preserves colour and contrast better than VA LCD off-axis.',
         )
       else if (m.fov < 30 && m.fov >= 12)
         advice.push('A bigger screen or a closer seat will make detail easier to see.')
@@ -352,54 +589,85 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     $('pictureGrid').innerHTML =
       pair((k) => {
         const { panel: p, analysis: a } = results[k]
+        const opt = panelOpticsFor(p)
+        const acr = computeSeatACR(results[k], seat)
         const wide = a.rows.filter((r) => !r.m.behind && r.m.off > 35).length
-        const lab = p.nits
         const r = a.rows[seat],
-          off = r?.m.off
+          inc = r?.m.incidence ?? r?.m.off ?? 0
+        const retained =
+          r && !r.m.behind
+            ? Math.round(
+                (opt.lInf +
+                  (1 - opt.lInf) * Math.pow(Math.max(0, Math.cos(inc * rad)), opt.cosPower)) *
+                  100,
+              )
+            : null
         const sideView =
-          !r || r.m.behind || !p.panelFinish
+          retained == null
             ? ''
-            : off > 45
-              ? 'Seat ' + (seat + 1) + ' is at ' + deg(off) + ', beyond the test angle.'
-              : 'Seat ' +
-                (seat + 1) +
-                ' at ' +
-                deg(off) +
-                ' · about ' +
-                Math.round(100 - p.loss45 * (off / 45) ** 2) +
-                '% of front brightness in the preview.'
+            : `Seat ${seat + 1} at ${deg(inc)} 3D incidence retains ~${retained}% of on-axis luminance (${opt.loss45}% drop at 45°).`
         return `<div class="tvTile">
     <b>${name(p)}</b>
-    <p>${p.model}</p>
-    <h3>Day · blinds open</h3><p>${p.day || 'Choose a listed model for a daylight comparison.'}</p>
+    <p>${p.virtualClass ? opt.label : p.model}</p>
+    <h3>Day · ambient contrast</h3><p>${p.day || 'Choose a listed model for a daylight comparison.'}${acr ? ` <b>Seat ${seat + 1} ACR: ${Math.round(acr.acr)}:1</b> (${acr.stops.toFixed(1)} stops, black floor ${acr.blackNits.toFixed(2)} nits).` : ''}</p>
     <h3>Night · black levels</h3><p>${p.dark || 'No test data.'}</p>
     <h3>${wide} seats beyond 35°</h3><p>${p.sides || 'No side-view test data.'}</p>
-    ${p.panelFinish ? `<h3>Panel tested overseas · 65″</h3><p>${p.panelFinish}<br>${link(p.angleUrl, p.loss45 + '% brightness loss at 45°')}</p><p>${sideView}</p>` : ''}
-    <h3>10% patch · nits</h3><p>${lab ? 'SDR ' + lab[0] + ' · HDR ' + lab[1] : 'No matching lab figures'}</p>
+    <h3>Off-axis &amp; luminance</h3><p>${opt.label}<br>${p.angleUrl ? link(p.angleUrl, opt.loss45 + '% brightness loss at 45°') + '<br>' : ''}${sideView}</p>
+    <h3>Luminance · 10% window / full-screen</h3><p>SDR ${opt.sdrNits} nits (100% ABL ~${opt.fullNits} nits) · HDR ${opt.hdrNits} nits</p>
     <h3>TV with stand</h3><p>Height ${units.length(p.withStand, 1)}<br>Base ${units.dimensions(p.footWidth, p.footDepth)}</p>
-    ${link(p.link, 'Specifications')}${p.test ? ' · ' + link(p.test, p.diagonal === 77 ? 'C6H reference' : 'Lab review') : ''}${p.shop ? ' · ' + link(p.shop, 'NZ listing') : ''}
+    ${[link(p.link, 'Specifications'), p.test ? link(p.test, p.diagonal === 77 ? 'C6H reference' : 'Lab review') : '', p.shop ? link(p.shop, 'NZ listing') : ''].filter(Boolean).join(' · ')}
     </div>`
       }) +
-      `<p>${link(bench, 'Lab tests')} use a bright patch covering 10% of the screen. Nits measure luminance. They cannot tell you how much glare you will see or how bright a whole sports field looks. SDR is standard video, HDR allows brighter highlights. ChooseTV compares brightness at 45° with the view straight ahead. Reviews use overseas samples. NZ panels and coatings may vary. In Sun, the 65″ preview uses a simple quadratic estimate up to 45° and holds that value beyond. The finish illustrates how reflections spread. Colour shift, coating composition and room luminance are unknown. 75″ QN80H notes draw on 65″ testing. The 77″ C6 has no matching NZ lab result here.</p>`
+      `<p>${link(bench, 'Lab tests')} report 10% window luminance alongside full-screen ABL estimates. Human brightness perception follows a logarithmic/PQ curve (~2× nits ≈ +26% perceived Stevens brightness, +1 EV stop).</p>`
   }
   for (const k of choices) {
     $('tv' + k).onchange = (e) => {
-      selection[k] = byModel(e.target.value) || current
+      selection[k] = findCandidate(e.target.value, current) || current
       refreshQuotes()
       render()
     }
     $('quote' + k).oninput = (e) => {
       const tv = selection[k],
-        n = e.target.valueAsNumber
-      if (Number.isFinite(n) && n >= 0 && n <= 999999) quotes[tv.model] = Math.round(n)
-      else delete quotes[tv.model]
-      if (selection.A === selection.B)
-        $('quote' + (k === 'A' ? 'B' : 'A')).value = quotes[tv.model] ?? ''
+        n = e.target.valueAsNumber,
+        key = currencyCode + ':' + tv.model
+      if (Number.isFinite(n) && n >= 0 && n <= 999999) quotes[key] = Math.round(n)
+      else delete quotes[key]
+      if (selection.A.model === selection.B.model)
+        $('quote' + (k === 'A' ? 'B' : 'A')).value = quotes[key] ?? ''
       render()
     }
     $('try' + k).onclick = () => {
+      const chosen = selection[k]
+      const chosenLight = k === 'A' && pinned ? pinned.light : light
       dialog.close()
-      apply(selection[k])
+      // Sync any blind/curtain adjustments made inside Compare TVs back to the live room
+      if (Array.isArray(chosenLight?.coverings)) {
+        const s = state()
+        s.coverings = structuredClone(chosenLight.coverings)
+        s.finishes = {
+          ...s.finishes,
+          curtains: Math.round(clamp(1 - (chosenLight.openArea ?? 1), 0, 1) * 100),
+        }
+        chosenLight.coverings.forEach((c, i) => {
+          if (!c) return
+          const slider = document.getElementById('raise' + i)
+          if (slider && +slider.value !== c.open) {
+            slider.value = c.open
+            slider.dispatchEvent(new Event('input'))
+            slider.dispatchEvent(new Event('change'))
+          }
+        })
+      }
+      if (chosen.panelClass) state().panelClass = chosen.panelClass
+      if (chosen.virtualClass) {
+        apply({
+          ...basePanel(chosen.diagonal),
+          diagonal: chosen.diagonal,
+          panelClass: chosen.panelClass,
+        })
+      } else {
+        apply(chosen)
+      }
     }
   }
   $('clearQuotes').onclick = () => {
@@ -429,6 +697,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   $('tvMode').onclick = (e) => {
     if (e.target.dataset.light) {
       delete light.time
+      delete light.clock
       light.mode = e.target.dataset.light
       light.alt = +$('tvAlt').value
       render()
@@ -436,11 +705,13 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
   }
   $('tvAz').oninput = (e) => {
     delete light.time
+    delete light.clock
     light.az = norm(+e.target.value + state().north)
     render()
   }
   $('tvAlt').oninput = (e) => {
     delete light.time
+    delete light.clock
     light.alt = +e.target.value
     render()
   }
@@ -478,7 +749,7 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
     const source = getSolar()
     if (source) {
       Object.assign(light, structuredClone(source))
-      $('tvAlt').value = Math.round(light.alt)
+      $('tvAlt').value = clamp(Math.round(light.alt || 25), 1, 89)
     }
     const room = state(),
       next = room.people.findIndex((r) => r.sofa === room.sofa && r.seat === room.seat)
@@ -490,10 +761,24 @@ export function bindComparison({ state, spec, dims, solids, apply, getSolar }) {
         byModel(room.model) ||
         models.find((p) => p.diagonal === room.size && p.brand === 'LG') ||
         models.find((p) => p.diagonal === room.size) ||
+        virtualCatalogue.find(
+          (v) => v.diagonal === room.size && v.panelClass === (room.panelClass || 'woled-glossy'),
+        ) ||
         current
-      selection.B = selection.A.series === 'G6' ? models[4] : models[3]
-      if ([55, 77].includes(selection.A.diagonal)) selection.B = byModel('OLED65C66LA.ANR')
-      if (selection.A.model === 'OLED65C66LA.ANR') selection.B = byModel('OLED55C66LA.ANR')
+      selection.B =
+        selection.A.series === 'G6'
+          ? models[4]
+          : models.find(
+              (m) => m.diagonal === selection.A.diagonal && m.model !== selection.A.model,
+            ) ||
+            virtualCatalogue.find(
+              (v) => v.diagonal === selection.A.diagonal && v.panelClass === 'qdoled-matte',
+            ) ||
+            models[3]
+      if ([55, 77].includes(selection.A.diagonal) && !selection.A.virtualClass)
+        selection.B = byModel('OLED65C66LA.ANR') || selection.B
+      if (selection.A.model === 'OLED65C66LA.ANR')
+        selection.B = byModel('OLED55C66LA.ANR') || selection.B
     }
     populate()
     refreshQuotes()

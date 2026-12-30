@@ -6,11 +6,12 @@
   padding: 0 1px;
 }
 #physical,
-#floorMarks {
+#floorMarks,
+#drillMarks {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  color: #54627a;
+  color: #4a5870;
   font-size: 12px;
   font-weight: 650;
   line-height: 1.5;
@@ -23,13 +24,16 @@
   stroke-width: 2;
 }
 #physical b,
-#floorMarks b {
+#floorMarks b,
+#drillMarks b {
   display: block;
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 820;
   color: var(--ink);
   letter-spacing: -0.4px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #markTv {
   padding: 6px 9px;
@@ -62,7 +66,7 @@
   text-align: right;
 }
 #tapeGuide {
-  width: min(432px, 94vw);
+  width: min(468px, 95vw);
   max-height: 94dvh;
   padding: 20px;
   font-size: 13px;
@@ -129,14 +133,76 @@
 #spaceCheck small {
   color: #52607b;
 }
-#floorMarks {
+#floorMarks,
+#drillMarks {
   margin: 10px 0;
   text-align: center;
   border-block: 1px solid var(--rule);
-  padding: 10px 0;
+  padding: 10px 4px;
 }
-#floorMarks span + span {
+#floorMarks span + span,
+#drillMarks span + span {
   border-left: 1px solid var(--rule);
+  padding-left: 4px;
+}
+#vesaBlueprint {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.blueprintHead {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#vesaBlueprint h3 {
+  margin: 0;
+}
+#tapeGuide .printBtn {
+  font-size: 12px;
+  font-weight: 750;
+  padding: 5px 10px;
+  min-height: 31px;
+  background: #eef3ff;
+  color: #2140a3;
+  border: 1px solid #c9d7fb;
+  border-radius: 8px;
+}
+#tapeGuide .vesaInputs {
+  grid-template-columns: 1fr 1fr;
+  margin: 10px 0 8px;
+}
+.vesaInputs label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3f4c66;
+}
+.vesaInputs input[type='number'] {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px 8px;
+  font-size: 14px;
+  border-radius: 7px;
+  border: 1px solid #aebcd4;
+  background: #fff;
+  color: #17253f;
+}
+.torqueWarn {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  background: #f1f5fc;
+  color: #2c4166;
+  border: 1px solid #d4dfef;
+}
+.torqueWarn.hot {
+  background: #fff3eb;
+  color: #8f2d0a;
+  border-color: #f0be9f;
+  font-weight: 750;
 }
 #tapeBase {
   margin-top: 7px;
@@ -210,5 +276,28 @@
   }
   #markTv {
     padding: 5px;
+  }
+}
+@media print {
+  body.printing-blueprint > *:not(#tapeGuide) {
+    display: none !important;
+  }
+  body.printing-blueprint #tapeGuide {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: 1px solid #bcc6d9 !important;
+    padding: 16px !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  body.printing-blueprint #closeTape,
+  body.printing-blueprint #printBlueprint,
+  body.printing-blueprint #spaceCheck {
+    display: none !important;
   }
 }

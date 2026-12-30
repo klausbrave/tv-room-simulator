@@ -39,11 +39,13 @@ export function readingTable(
   }
   el('markBook').onclick = () => {
     const b = selected()
+    if (!b) return
     persist(b, { saved: !saved(b) })
     detail(b)
   }
   el('bookNotes').oninput = (e) => {
     const b = selected()
+    if (!b) return
     el('noteState').textContent = 'Saved in this browser'
     persist(b, { note: e.target.value, saved: true })
     el('markBook').textContent = 'On reading table ✓'
@@ -51,7 +53,9 @@ export function readingTable(
   function detail(b) {
     el('markBook').textContent = saved(b) ? 'On reading table ✓' : 'Save to reading table'
     el('markBook').setAttribute('aria-pressed', !!saved(b))
-    el('markBook').title = saved(b) ? 'Remove from reading table' : 'Keep this copy on the reading table'
+    el('markBook').title = saved(b)
+      ? 'Remove from reading table'
+      : 'Keep this copy on the reading table'
     el('bookNotes').value = noted(b)
     el('noteState').textContent = 'Private to this browser'
     el('notesBox').open = !!noted(b)
@@ -68,7 +72,8 @@ export function readingTable(
     last = ''
     update()
   }
-  for (const b of dialog.querySelectorAll('[data-browse]')) b.onclick = () => change(b.dataset.browse)
+  for (const b of dialog.querySelectorAll('[data-browse]'))
+    b.onclick = () => change(b.dataset.browse)
   el('allBooks').onclick = () => {
     all = true
     el('bookQuery').value = ''
@@ -157,7 +162,8 @@ export function readingTable(
         el('bookRows')
           .querySelector('[data-slot="' + b.i + '"]')
           ?.classList.add('marked')
-      button.onmouseleave = () => el('bookRows').querySelector('.marked')?.classList.remove('marked')
+      button.onmouseleave = () =>
+        el('bookRows').querySelector('.marked')?.classList.remove('marked')
       grid.append(button)
     }
     const text = document.createElement('span')

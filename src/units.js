@@ -23,6 +23,26 @@ function feetAndInches(value) {
   return value < 0 && (feet || inches) ? '−' + label : label
 }
 
+const EIGHTHS = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞']
+
+// Architectural painter's-tape & stud-drilling readout: nearest 1/8″ with total
+// decimal inches in imperial (e.g. "7′ 1⅞″ (85.9″)"), or 0.1 cm in metric.
+export function tapeMeasure(value, system = units?.system || 'metric') {
+  if (!Number.isFinite(value)) return '—'
+  if (system !== 'imperial') return compact(value * 100, 1) + ' cm'
+  const abs = Math.abs(value)
+  const eighths = Math.round((abs / inch) * 8)
+  const sign = value < 0 && eighths > 0 ? '−' : ''
+  const wholeInches = Math.floor(eighths / 8)
+  const rem = eighths % 8
+  const ft = Math.floor(wholeInches / 12)
+  const ins = wholeInches % 12
+  const frac = EIGHTHS[rem]
+  const inPart = (ins || !rem ? ins : ft ? '0' : '') + frac + '″'
+  if (!ft) return sign + inPart
+  return sign + ft + '′ ' + inPart + ' (' + compact(abs / inch, 1) + '″)'
+}
+
 // Round the limits towards the allowed interval so entering either one
 // exactly as printed also passes validation.
 function roomRange(min, max) {
@@ -53,6 +73,7 @@ export function measures(system) {
     distance,
     roomRange: (min, max) => (imperial ? roomRange(min, max) : min + '–' + max + ' m'),
     length,
+    tapeMeasure: (n) => tapeMeasure(n, imperial ? 'imperial' : 'metric'),
     dimensions,
     stature: (n) => (imperial ? distance(n) : length(n)),
     roomSize: (w, d) =>

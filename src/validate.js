@@ -21,6 +21,7 @@ export function checkRoom(room) {
     [width, depth, height].every((n) => Number.isFinite(n) && n > 0),
     'Room dimensions must be positive numbers in metres.',
   )
+  check(height >= 1.8, 'Ceiling height must be at least 1.8 m.')
   check(inside(tv), 'The TV needs x, z and a rotation inside the room.')
   check(
     Array.isArray(items) && items.some((i) => i.seat && !i.hide),
@@ -44,7 +45,9 @@ export function checkRoom(room) {
     keys.add(item.id)
     check(inside({ a: 0, ...item }), 'Check the position of ' + item.id + '.')
     check(
-      ['w', 'd', 'h'].every((k) => item[k] === undefined || (Number.isFinite(item[k]) && item[k] > 0)),
+      ['w', 'd', 'h'].every(
+        (k) => item[k] === undefined || (Number.isFinite(item[k]) && item[k] > 0),
+      ),
       'Check the dimensions of ' + item.id + '.',
     )
     check(
@@ -52,19 +55,56 @@ export function checkRoom(room) {
       'Use a relative model path without .glb.',
     )
   }
+  const validSides = new Set(['back', 'front', 'left', 'right'])
   const end = { back: 0, front: 0, left: 0, right: 0 }
-  for (const op of [...openings].sort((a, b) => a.near - b.near)) {
-    const { side, near, far, top, bottom = 0 } = op
+  const indexed = openings.map((op, index) => ({ op, index }))
+  for (const { op, index } of indexed.sort((a, b) => a.op.near - b.op.near)) {
+    const { side, near, far, top, bottom = 0, type = 'opening', key } = op
+    const label =
+      (key ? '"' + key + '" ' : '#' + (index + 1) + ' ') +
+      (type === 'window' ? 'window' : type === 'portal' ? 'doorway' : type)
+    check(
+      validSides.has(side),
+      'Opening ' + label + ' must specify back, right, front or left wall.',
+    )
     const size = side === 'left' || side === 'right' ? depth : width
     check(
       [near, far, top, bottom].every(Number.isFinite) &&
-        near >= end[side] &&
+        near >= 0 &&
         near < far &&
-        far <= size &&
         bottom >= 0 &&
-        bottom < top &&
-        top <= height,
-      'Openings must fit on the specified wall without overlapping.',
+        bottom < top,
+      'Opening ' +
+        label +
+        ' on ' +
+        side +
+        ' wall has invalid bounds (check offset, width, sill and top).',
+    )
+    check(
+      far <= size + 1e-7,
+      'Opening ' +
+        label +
+        ' extends past the ' +
+        side +
+        ' wall (' +
+        Number(far.toFixed(3)) +
+        ' m > ' +
+        Number(size.toFixed(3)) +
+        ' m).',
+    )
+    check(
+      top <= height + 1e-7,
+      'Opening ' +
+        label +
+        ' top (' +
+        Number(top.toFixed(3)) +
+        ' m) exceeds the ceiling height (' +
+        Number(height.toFixed(3)) +
+        ' m).',
+    )
+    check(
+      near >= end[side] - 1e-7,
+      'Opening ' + label + ' overlaps an adjacent opening on the ' + side + ' wall.',
     )
     end[side] = far
   }
