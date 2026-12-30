@@ -1,8 +1,15 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { furniture, cushionHeight, seatedEye, seatOffset } from './seats.js'
+import {
+  furniture,
+  cushionHeight,
+  cushionDeflection,
+  postureFor,
+  seatedEye,
+  seatOffset,
+} from './seats.js'
 import { paddedPanel, pipedSeat, tailorSeat } from './upholstery.js'
-import { local, rad } from './study.mjs'
+import { local, rad, clamp, screenFrame } from './study.mjs'
 
 const plain = (color, roughness = 0.86) => new T.MeshStandardMaterial({ color, roughness })
 const timber = plain(0x513021, 0.56)
@@ -381,12 +388,51 @@ export function sizeModel(group, p) {
   top.position.y = p.cushion - split * top.scale.y
 }
 
-const skin = plain(0xbebfbe),
-  shirt = plain(0x939ca3),
-  trousers = plain(0x626e7b),
-  shoe = plain(0x444e55)
+const GARMENT_PALETTES = {
+  mum: {
+    skin: 0xd8b49c,
+    hair: 0x4b362a,
+    top: 0xb87b62,
+    trousers: 0x4c5663,
+    shoe: 0x38322e,
+  },
+  dad: {
+    skin: 0xcfa78e,
+    hair: 0x352c27,
+    top: 0x5c7182,
+    trousers: 0x3d4652,
+    shoe: 0x2d3136,
+  },
+  guest: {
+    skin: 0xd4ae95,
+    hair: 0x2b2624,
+    top: 0x6f8274,
+    trousers: 0x525862,
+    shoe: 0x3a3d42,
+  },
+}
+
+const garmentMatCache = new Map()
+function garmentMat(hex, roughness = 0.84, name = 'Viewer fabric') {
+  const key = hex + ':' + roughness + ':' + name
+  if (!garmentMatCache.has(key)) {
+    garmentMatCache.set(
+      key,
+      new T.MeshStandardMaterial({
+        name,
+        color: hex,
+        roughness,
+        metalness: 0.02,
+      }),
+    )
+  }
+  return garmentMatCache.get(key)
+}
+
 const unitBox = new RoundedBoxGeometry(1, 1, 1, 4, 0.32)
-const unitOval = new T.SphereGeometry(1, 24, 18)
+const unitOval = new T.SphereGeometry(1, 28, 20)
+const collarGeo = new T.TorusGeometry(1, 0.22, 10, 24)
+
 function block(g, mat, size, xyz) {
   const m = mesh(g, unitBox, mat, ...xyz)
   m.scale.set(...size)
@@ -396,77 +442,239 @@ function limb(g, mat, width, depth, from, to) {
   const a = vec(...from),
     b = vec(...to),
     v = b.clone().sub(a)
-  const m = block(g, mat, [width, v.length() + 0.035, depth], a.lerp(b, 0.5).toArray())
+  const m = block(g, mat, [width, v.length() + 0.032, depth], a.lerp(b, 0.5).toArray())
   m.quaternion.setFromUnitVectors(vec(0, 1, 0), v.normalize())
+  return m
 }
+
 function figure(viewer, p) {
-  const g = new T.Group(),
-    h = viewer.height / 175
-  const floor = p.y + cushionHeight(viewer.sofa, p)
-  const eye = seatedEye(viewer, p) - floor
+  const palette = GARMENT_PALETTES[viewer.profile] || GARMENT_PALETTES.guest
+  const skinMat = garmentMat(palette.skin, 0.66, 'Viewer skin')
+  const hairMat = garmentMat(palette.hair, 0.78, 'Viewer hair')
+  const shirtMat = garmentMat(palette.top, 0.88, 'Woven linen')
+  const trousersMat = garmentMat(palette.trousers, 0.86, 'Woven linen')
+  const shoeMat = garmentMat(palette.shoe, 0.62, 'Viewer shoe')
+
+  const g = new T.Group()
+  const h = (viewer.height || 172) / 175
+  const posture = postureFor(viewer)
+  const reclineRad = (posture.reclineDeg || 6) * rad
+  const backShift = posture.backShift || 0
+
+  const deflection = cushionDeflection(viewer.sofa, p)
+  const seatY = p.y + Math.max(0, cushionHeight(viewer.sofa, p) - deflection)
+  const eye = seatedEye(viewer, p) - seatY
   const width = Math.min(h, p.w < 1.15 ? p.w / 0.69 : (p.w * 0.26) / 0.45, 1.12)
-  const shoulder = eye - 0.19 * h
-  const kneeZ = Math.max(0.265, p.d * 0.5 + 0.045)
-  const knee = Math.min(0.515 * h, floor + 0.086) - floor
-  const foot = Math.max(-floor + 0.042, knee - 0.424 * h)
-  const depth = (eye - 0.24 * h - 0.113) / 2
-  block(g, trousers, [0.334 * width, 0.156 * h, 0.242 * h], [0, 0.066 * h, -0.048])
-  block(
-    g,
-    shirt,
-    [0.339 * width, Math.max(0.125, 2 * depth + 0.118), 0.196 * h],
-    [0, shoulder - depth - 0.02, -0.085],
-  ).rotation.x = -0.09
-  block(g, skin, [0.102 * h, 0.125 * h, 0.105 * h], [0, eye - 0.134 * h, -0.09])
-  const head = mesh(g, unitOval, skin, 0, eye - 0.024 * h, -0.09)
-  head.scale.set(0.081 * h, 0.108 * h, 0.094 * h)
-  head.rotation.x = 0.04
-  const shoulders = mesh(g, unitOval, shirt, 0, shoulder - 0.036 * h, -0.096)
-  shoulders.scale.set(0.216 * width, 0.078 * h, 0.101 * h)
+  const shoulder = eye - 0.185 * h
+  const kneeZ = Math.max(0.265, p.d * 0.5 + 0.045 + backShift * 0.35)
+  const knee = Math.min(0.515 * h, seatY + 0.086) - seatY
+  const foot = Math.max(-seatY + 0.042, knee - 0.424 * h)
+  const depth = Math.max(0.08, (eye - 0.235 * h - 0.11) / 2)
+
+  // Pelvis / hips grounded into the compressed cushion.
+  const hipZ = -0.042 + backShift * 0.32
+  block(g, trousersMat, [0.336 * width, 0.154 * h, 0.244 * h], [0, 0.068 * h, hipZ])
+
+  // Articulated upper torso pitched according to Upright / Lounging / Reclined posture.
+  const torsoPivot = new T.Group()
+  torsoPivot.position.set(0, 0.11 * h, hipZ - 0.025)
+  torsoPivot.rotation.x = -reclineRad
+  g.add(torsoPivot)
+
+  const torsoLen = Math.max(0.16, 2 * depth + 0.12)
+  block(torsoPivot, shirtMat, [0.336 * width, torsoLen, 0.194 * h], [0, torsoLen * 0.52, -0.012])
+  const shoulders = mesh(torsoPivot, unitOval, shirtMat, 0, torsoLen * 0.92, -0.016)
+  shoulders.scale.set(0.214 * width, 0.076 * h, 0.098 * h)
+
+  // Subtle ergonomic collar ring at neck base (warms slightly under high neck rotation/tilt).
+  const collarMat = new T.MeshStandardMaterial({
+    color: palette.top,
+    roughness: 0.82,
+    metalness: 0.02,
+  })
+  const collar = mesh(torsoPivot, collarGeo, collarMat, 0, torsoLen * 0.99, -0.01)
+  collar.rotation.x = Math.PI * 0.5
+  collar.scale.set(0.064 * h, 0.068 * h, 0.052 * h)
+
+  // 2-DOF neck + head IK rig placed in actor-local space at exact eye reference height.
+  const headPivotY = eye - 0.095 * h
+  const headPivotZ = hipZ - 0.035 - Math.sin(reclineRad) * torsoLen * 0.88
+  const headRig = new T.Group()
+  headRig.position.set(0, headPivotY, headPivotZ)
+  g.add(headRig)
+
+  // Neck column
+  const neck = block(headRig, skinMat, [0.088 * h, 0.11 * h, 0.09 * h], [0, 0.024 * h, -0.004])
+  neck.rotation.x = -reclineRad * 0.35
+
+  // Cranium, hair cap, ears & subtle brow/bridge gaze direction cue
+  const headCenterY = 0.092 * h
+  const head = mesh(headRig, unitOval, skinMat, 0, headCenterY, 0.006)
+  head.scale.set(0.079 * h, 0.104 * h, 0.092 * h)
+
+  const hair = mesh(headRig, unitOval, hairMat, 0, headCenterY + 0.016 * h, -0.008 * h)
+  hair.scale.set(0.083 * h, 0.096 * h, 0.094 * h)
+
+  // Subtle nose bridge & brow ridge so head gaze direction reads clearly in 3D without uncanny eyes
+  block(headRig, skinMat, [0.022 * h, 0.038 * h, 0.028 * h], [0, headCenterY - 0.004 * h, 0.09 * h])
+  for (const side of [-1, 1]) {
+    const ear = mesh(headRig, unitOval, skinMat, side * 0.078 * h, headCenterY - 0.006 * h, -0.002)
+    ear.scale.set(0.014 * h, 0.026 * h, 0.019 * h)
+  }
+
+  // Limbs positioned to match torso recline and seated cushion posture
+  const shoulderWorldY = 0.11 * h + Math.cos(reclineRad) * torsoLen * 0.88
+  const shoulderWorldZ = hipZ - 0.025 - Math.sin(reclineRad) * torsoLen * 0.88
   for (const side of [-1, 1]) {
     const x = side * 0.1 * width
     if (p.kind === 'floor') {
       const bent = [side * 0.21, 0.109 * h, 0.201 * h]
       const ankle = [-side * 0.063, 0.046 * side + 0.04, 0.315 * h]
-      limb(g, trousers, 0.138 * width, 0.125 * h, [x, 0.063, -0.034], bent)
-      limb(g, trousers, 0.1 * width, 0.11 * h, bent, ankle)
-      block(g, shoe, [0.16, 0.078, 0.09], [-side * 0.121, ankle[1], ankle[2] - 0.022]).rotation.y =
-        -side * 0.31
+      limb(g, trousersMat, 0.136 * width, 0.122 * h, [x, 0.063, hipZ + 0.01], bent)
+      limb(g, trousersMat, 0.098 * width, 0.108 * h, bent, ankle)
+      block(
+        g,
+        shoeMat,
+        [0.156, 0.076, 0.088],
+        [-side * 0.121, ankle[1], ankle[2] - 0.022],
+      ).rotation.y = -side * 0.31
     } else {
-      limb(g, trousers, 0.139 * width, 0.149 * h, [x, 0.074 * h, -0.03], [x * 1.13, knee, kneeZ])
+      const footAdvance = (0.065 + backShift * 0.65) * h
       limb(
         g,
-        trousers,
-        0.108 * width,
-        0.112 * h,
-        [x * 1.13, knee, kneeZ],
-        [x * 1.25, foot, kneeZ + 0.065 * h],
+        trousersMat,
+        0.136 * width,
+        0.145 * h,
+        [x, 0.074 * h, hipZ + 0.012],
+        [x * 1.12, knee, kneeZ],
       )
-      block(g, shoe, [0.118 * width, 0.084 * h, 0.237 * h], [x * 1.25, foot, kneeZ + 0.114 * h])
+      limb(
+        g,
+        trousersMat,
+        0.105 * width,
+        0.11 * h,
+        [x * 1.12, knee, kneeZ],
+        [x * 1.22, foot, kneeZ + footAdvance],
+      )
+      block(
+        g,
+        shoeMat,
+        [0.114 * width, 0.082 * h, 0.232 * h],
+        [x * 1.22, foot, kneeZ + footAdvance + 0.048 * h],
+      )
     }
-    const elbow = [side * 0.187 * width, 0.221 * h, 0.038]
-    limb(g, shirt, 0.097 * width, 0.112 * h, [side * 0.168 * width, shoulder - 0.01, -0.092], elbow)
-    limb(g, skin, 0.078 * width, 0.079 * h, elbow, [x, 0.176 * h, 0.24])
-    block(g, skin, [0.079 * width, 0.056 * h, 0.119 * h], [x, 0.17 * h, 0.27])
+    const elbow = [side * 0.184 * width, 0.215 * h - backShift * 0.15, 0.032 - backShift * 0.28]
+    const hand = [x * 0.96, 0.168 * h, 0.225 - backShift * 0.18]
+    limb(
+      g,
+      shirtMat,
+      0.094 * width,
+      0.108 * h,
+      [side * 0.164 * width, shoulderWorldY, shoulderWorldZ],
+      elbow,
+    )
+    limb(g, skinMat, 0.075 * width, 0.076 * h, elbow, hand)
+    block(
+      g,
+      skinMat,
+      [0.076 * width, 0.052 * h, 0.112 * h],
+      [hand[0], hand[1] - 0.005 * h, hand[2] + 0.03],
+    )
   }
+
+  g.userData.headRig = headRig
+  g.userData.torsoPivot = torsoPivot
+  g.userData.collarMat = collarMat
+  g.userData.baseTopColor = new T.Color(palette.top)
+  g.userData.reclineRad = reclineRad
   return g
 }
+
+const strainAmber = new T.Color(0xd9822b)
+const strainCoral = new T.Color(0xc94a38)
+
+function aimHeadAtScreen(actor, tvOrigin, chairYawRad) {
+  const headRig = actor.userData.headRig
+  if (!headRig) return
+  if (!tvOrigin) {
+    headRig.rotation.set(0, 0, 0)
+    return
+  }
+  const pivotLocal = headRig.position
+  const cosA = Math.cos(chairYawRad),
+    sinA = Math.sin(chairYawRad)
+  const worldX = actor.position.x + pivotLocal.x * cosA + pivotLocal.z * sinA
+  const worldY = actor.position.y + pivotLocal.y
+  const worldZ = actor.position.z - pivotLocal.x * sinA + pivotLocal.z * cosA
+
+  const dx = tvOrigin[0] - worldX
+  const dy = tvOrigin[1] - worldY
+  const dz = tvOrigin[2] - worldZ
+
+  // Transform world vector into chair-local space (+Z forward, +X viewer left).
+  const localX = dx * cosA - dz * sinA
+  const localZ = dx * sinA + dz * cosA
+  const horizDist = Math.hypot(localX, localZ)
+  if (horizDist < 0.05) return
+
+  const rawYaw = Math.atan2(localX, localZ)
+  const rawPitch = Math.atan2(dy, horizDist)
+
+  // Relax smoothly if chair faces nearly opposite the TV (> 130 deg) to avoid unnatural neck twist.
+  const absYaw = Math.abs(rawYaw)
+  const attention = 1 - T.MathUtils.smoothstep(absYaw, 110 * rad, 155 * rad)
+  const clampedYaw = clamp(rawYaw, -58 * rad, 58 * rad) * attention
+  const clampedPitch = clamp(rawPitch, -30 * rad, 34 * rad) * attention
+
+  // Subtle upper-torso assist on wide lateral turns, remainder in cervical headRig.
+  const torsoPivot = actor.userData.torsoPivot
+  const torsoYaw = clampedYaw * 0.22
+  if (torsoPivot) {
+    torsoPivot.rotation.set(-actor.userData.reclineRad, torsoYaw, 0, 'YXZ')
+  }
+  // Right-hand rule around +X: negative rotation.x pitches +Z gaze upward toward +Y.
+  headRig.rotation.set(-clampedPitch, clampedYaw - torsoYaw * 0.35, 0, 'YXZ')
+
+  // Subtle collar ergonomic strain tint when neck rotation > 35 deg or vertical tilt > 15 deg.
+  const collarMat = actor.userData.collarMat
+  if (collarMat && actor.userData.baseTopColor) {
+    const yawOver = Math.max(0, (absYaw - 32 * rad) / (28 * rad))
+    const pitchOver = Math.max(0, (Math.abs(rawPitch) - 15 * rad) / (15 * rad))
+    const strain = clamp(Math.max(yawOver, pitchOver) * attention, 0, 1)
+    collarMat.color.copy(actor.userData.baseTopColor)
+    if (strain > 0.01) {
+      collarMat.color.lerp(strain > 0.65 ? strainCoral : strainAmber, Math.min(0.65, strain * 0.65))
+    }
+  }
+}
+
 export function viewerModels(scene) {
   const actors = new Map()
   const discard = (actor) => {
     scene.remove(actor)
+    if (actor.userData?.collarMat) actor.userData.collarMat.dispose()
     actor.traverse((x) => {
-      if (x.isMesh && x.geometry !== unitBox && x.geometry !== unitOval) x.geometry.dispose()
+      if (
+        x.isMesh &&
+        x.geometry !== unitBox &&
+        x.geometry !== unitOval &&
+        x.geometry !== collarGeo
+      ) {
+        x.geometry.dispose()
+      }
     })
   }
   return (state, fromSeat) => {
     const used = new Set()
+    const tvOrigin = state.points?.tv ? screenFrame(state).origin : null
     for (const viewer of state.people) {
       const { sofa, seat } = viewer,
         chair = state.points[sofa]
       if (!chair || chair.hide || (fromSeat && state.sofa === sofa && state.seat === seat)) continue
       const id = sofa + '/' + seat
       const shape = [
+        viewer.profile,
+        viewer.posture || 'upright',
         viewer.height,
         seatedEye(viewer, chair),
         chair.kind,
@@ -478,13 +686,20 @@ export function viewerModels(scene) {
       if (actor?.userData.shape !== shape) {
         if (actor) discard(actor)
         actor = figure(viewer, chair)
-        actor.userData = { shape, move: sofa, person: viewer.profile, seat }
+        Object.assign(actor.userData, { shape, move: sofa, person: viewer.profile, seat })
         actors.set(id, actor)
         scene.add(actor)
       }
       const [x, z] = local(chair, seatOffset(chair, seat), 0)
-      actor.position.set(x, cushionHeight(sofa, chair) + chair.y, z)
-      actor.rotation.y = chair.a * rad
+      const deflection = cushionDeflection(sofa, chair)
+      actor.position.set(
+        x,
+        Math.max(0, cushionHeight(sofa, chair) - deflection) + (chair.y || 0),
+        z,
+      )
+      const yawRad = chair.a * rad
+      actor.rotation.y = yawRad
+      aimHeadAtScreen(actor, tvOrigin, yawRad)
       used.add(id)
     }
     for (const [id, actor] of actors)

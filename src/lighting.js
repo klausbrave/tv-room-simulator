@@ -1,7 +1,11 @@
 import * as T from 'three'
+import { panelOpticsFor } from './photometry.mjs'
 
-// The default is the original picture at unity gain. This is a relative
-// luminance preview, independent of a particular TV's menus or peak nits.
+// Reference diffuse white luminance (1.0 linear scene unit = 200 cd/m²).
+export const L_REF_NITS = 200
+export const REFERENCE_PANEL_NITS = 355
+
+// The default is the original picture at unity gain.
 export const standardBrightness = 65
 export function readLighting(saved = {}) {
   return {
@@ -14,6 +18,19 @@ export function readLighting(saved = {}) {
 
 export function pictureGain(level) {
   return (level / standardBrightness) ** 2
+}
+
+export function panelLuminanceScale(spec, state) {
+  const optics = panelOpticsFor(
+    state?.panelClass ? { ...spec, panelClass: state.panelClass } : spec,
+  )
+  return {
+    optics,
+    sdrNits: optics.sdrNits,
+    hdrNits: optics.hdrNits,
+    nitsOverRef: optics.sdrNits / L_REF_NITS,
+    displayScale: T.MathUtils.clamp(optics.sdrNits / REFERENCE_PANEL_NITS, 0.58, 2.45),
+  }
 }
 
 // Optional starting settings for a shared view. Missing and malformed

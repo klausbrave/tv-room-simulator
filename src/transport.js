@@ -151,7 +151,44 @@ function diffuse(nx, ny, nz, u, v) {
   return [nx * y + nz * x, z, nz * y - nx * x]
 }
 const fract = (x) => x - Math.floor(x)
-const clamp = (v) => Math.max(0, Math.min(1, v))
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v))
+
+// Deterministic IEEE-754 binary16 (HalfFloatType) encoder for unclamped HDR GI probes.
+// Maps 0.0 -> 0x0000 and preserves strict monotonicity across all non-negative radiances.
+const f32Buf = new Float32Array(1)
+const u32Buf = new Uint32Array(f32Buf.buffer)
+export function toHalf(val) {
+  if (!(val > 0) && !(val < 0)) return 0
+  f32Buf[0] = val
+  const x = u32Buf[0]
+  const sign = (x >>> 16) & 0x8000
+  let exp = ((x >>> 23) & 0xff) - 112
+  let mant = x & 0x7fffff
+  if (exp <= 0) {
+    if (exp < -10) return sign
+    mant = (mant | 0x800000) >>> (1 - exp)
+    return sign | ((mant + 0x1000) >>> 13)
+  }
+  if (exp >= 31) return sign | 0x7bff
+  return sign | (exp << 10) | ((mant + 0x1000) >>> 13)
+}
+
+function hemisphereBasis(nx, ny, nz, u, v) {
+  const a = 2 * Math.PI * v,
+    r = Math.sqrt(u)
+  const lx = r * Math.cos(a),
+    lz = r * Math.sin(a),
+    ly = Math.sqrt(Math.max(0, 1 - u))
+  if (Math.abs(ny) > 0.999) return [lx, Math.sign(ny) * ly, lz]
+  const lenXZ = Math.hypot(nx, nz) || 1
+  const tx = nz / lenXZ,
+    tz = -nx / lenXZ
+  const bx = -ny * tz,
+    by = lenXZ,
+    bz = ny * tx
+  return [nx * ly + tx * lx + bx * lz, ny * ly + by * lz, nz * ly + tz * lx + bz * lz]
+}
+
 export function transport({
   size,
   openings,
@@ -161,6 +198,7 @@ export function transport({
   flooring,
   studio,
   practicals = [],
+  emitters = [],
 }) {
   const [W, H, D] = size
   const [gx, gy, gz] = grid,
@@ -231,9 +269,41 @@ export function transport({
       photons.push([...h.slice(0, 6), h[6][0] * f, h[6][1] * f * 0.54, h[6][2] * f * 0.195])
     }
   }
-  // Pack two trilinear volumes into one RGBA texture. First RGB is ambient
-  // radiance. Alpha is sky visibility. Second RGB is the first angular moment.
-  const bytes = new Uint8Array(8 * n)
+  // Oriented diffuse area emitters (active TV screen tvGlow & D65 rear-wall bias light).
+  for (const [ex, ey, ez, enx, eny, enz, ew, eh, er, eg, eb] of emitters) {
+    const power = (er + eg + eb) / 3
+    if (power <= 1e-5 || ew <= 0 || eh <= 0) continue
+    const N = 96
+    const lenXZ = Math.hypot(enx, enz) || 1
+    const rx = enz / lenXZ,
+      rz = -enx / lenXZ
+    const areaWeight = (Math.PI * ew * eh) / N
+    for (let i = 0; i < N; i++) {
+      const uOff = ew * ((i + 0.5) / N - 0.5)
+      const vOff = eh * (fract(0.61803398875 * i + 0.41) - 0.5)
+      const ox = clamp(ex + rx * uOff + enx * 0.045, 0.005, W - 0.005)
+      const oy = clamp(ey + vOff + eny * 0.045, 0.005, H - 0.005)
+      const oz = clamp(ez + rz * uOff + enz * 0.045, 0.005, D - 0.005)
+      const dir = hemisphereBasis(
+        enx,
+        eny,
+        enz,
+        fract(0.41421356 * i + 0.29),
+        fract(0.73205081 * i + 0.53),
+      )
+      const h = trace(blocks, W, H, D, ox, oy, oz, dir[0], dir[1], dir[2], under)
+      photons.push([
+        ...h.slice(0, 6),
+        h[6][0] * er * areaWeight,
+        h[6][1] * eg * areaWeight,
+        h[6][2] * eb * areaWeight,
+      ])
+    }
+  }
+  // Pack two trilinear HalfFloat RGBA16F volumes into one Uint16Array texture.
+  // First RGB is unclamped linear HDR ambient radiance; Alpha is sky visibility.
+  // Second RGB is the first angular moment encoded in [0..1].
+  const words = new Uint16Array(8 * n)
   const probes = Float32Array.from(photons.flat())
   const windows = []
   for (const [x, y, z, nx, nz, width, height] of openings) {
@@ -282,14 +352,15 @@ export function transport({
       offset = 4 * (j + m * gx * gy),
       k = offset + 4 * gx * gy
     const norm = 3 / Math.max(0.001, r + g + b)
-    bytes[offset] = Math.round(255 * clamp(r * 1.6))
-    bytes[offset + 1] = Math.round(255 * clamp(g * 1.6))
-    bytes[offset + 2] = Math.round(255 * clamp(b * 1.6))
-    bytes[offset + 3] = total ? Math.round((255 * sky) / total) : 255
-    bytes[k] = Math.round(127 * ux * norm) + 128
-    bytes[k + 1] = Math.round(127 * uy * norm) + 128
-    bytes[k + 2] = Math.round(127 * uz * norm) + 128
-    bytes[k + 3] = 255
+    const skyVis = total ? sky / total : 1
+    words[offset] = toHalf(Math.max(0, r * 1.6))
+    words[offset + 1] = toHalf(Math.max(0, g * 1.6))
+    words[offset + 2] = toHalf(Math.max(0, b * 1.6))
+    words[offset + 3] = toHalf(skyVis)
+    words[k] = toHalf(0.5 + 0.5 * clamp(ux * norm, -1, 1))
+    words[k + 1] = toHalf(0.5 + 0.5 * clamp(uy * norm, -1, 1))
+    words[k + 2] = toHalf(0.5 + 0.5 * clamp(uz * norm, -1, 1))
+    words[k + 3] = toHalf(1)
   }
-  return bytes
+  return words
 }

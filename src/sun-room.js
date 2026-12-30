@@ -3,6 +3,7 @@ import { clamp, rad, local } from './study.mjs'
 import { bindDisplays } from './display.js'
 import { windowFabric } from './window-fabric.js'
 import { daylightOpenings, glassBounds, glazed } from './window-light.js'
+import { solarAttenuation } from './photometry.mjs'
 
 // Keep a light-tight shell even when the wall in front of the camera is cut away.
 export function sunRoom({ scene, sun, fill, objects, dims }) {
@@ -146,6 +147,11 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
         sun.intensity = 3.85
         fill.intensity = 1.04
         scene.environmentIntensity = 0.29
+      } else {
+        sun.target.position.set(W / 2, 0, D / 2)
+        sun.position.set(7.1, 10, 1.5)
+        sun.intensity = 1.64
+        fill.intensity = 1.48
       }
       return
     }
@@ -161,12 +167,13 @@ export function sunRoom({ scene, sun, fill, objects, dims }) {
       .add(sun.target.position)
     sun.color.set('#ff9d50').lerp(sky.set('#fff2d9'), warm)
     const open = light.openArea
-    sun.intensity = light.mode === 'sun' && open ? Math.min(1, light.alt / 5) * 3.8 : 0
-    const daylight = day * (0.09 + 0.91 * open)
+    const atten = light.mode === 'sun' && light.alt > 0 ? solarAttenuation(light.alt) : 0
+    sun.intensity = open ? atten * 3.8 : 0
+    const daylight = open > 0 ? day * (0.04 * Math.min(1, open * 10) + 0.96 * open) : 0
     fill.color.set('#ffd5ac').lerp(sky.set('#fff9ed'), daylight)
-    fill.intensity = 0.35 + 0.94 * daylight
-    scene.environmentIntensity = 0.095 + 0.18 * daylight
+    fill.intensity = 0.94 * daylight
+    scene.environmentIntensity = 0.22 * daylight
     if (mode === 'seat')
-      scene.background.set('#243051').lerp(sky.set('#ffe0b3'), day).lerp(sky.set('#d1e5ef'), warm)
+      scene.background.set('#05070d').lerp(sky.set('#ffe0b3'), day).lerp(sky.set('#d1e5ef'), warm)
   }
 }

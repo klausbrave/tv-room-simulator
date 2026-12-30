@@ -3,7 +3,7 @@ import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { detail, glazing } from './detail.js'
 import { screenFrame } from './study.mjs'
-import { pictureGain, pictureMeter } from './lighting.js'
+import { pictureGain, pictureMeter, panelLuminanceScale } from './lighting.js'
 
 // Imported meshes have mixed texture coordinates and some have none.
 // Project in metres on the dominant plane once, before any furniture moves.
@@ -113,9 +113,9 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
            ? `
         float vEdge=max(0.,min(roomP.y,roomExtent.y-roomP.y));
         float corner=max(0.,max(edgeRoom.x,edgeRoom.y));
-        float fall=(.68+.32*smoothstep(0.,.42,vEdge))*(.7+.3*smoothstep(.0,.51,corner));
-        outgoingLight *= fall * mix(floorRoom,1.,smoothstep(.02,1.12,roomP.y));
-        outgoingLight *= mix(vec3(1.05,.94,.84),vec3(1.),smoothstep(0.,.86,roomP.y));`
+        float fall=(.72+.28*smoothstep(0.,.38,vEdge))*(.72+.28*smoothstep(.0,.48,corner));
+        outgoingLight *= fall * mix(floorRoom,1.,smoothstep(.015,.28,roomP.y));
+        outgoingLight *= mix(vec3(1.04,.95,.87),vec3(1.),smoothstep(0.,.42,roomP.y));`
            : `
         outgoingLight *= floorRoom * (.7+.30*smoothstep(.0,.36,min(edgeRoom.x,edgeRoom.y)));`
        }
@@ -215,7 +215,21 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     const points = Object.entries(s.points).filter(
       ([id, p]) => !p.hide && p.h > 0.055 && p.y < 0.14 && !(id === 'tv' && s.wall),
     )
-    const next = points.map(([id, p]) => [id, p.x, p.z, p.a, p.w, p.d]).join('|')
+    for (const [id, p] of points) {
+      if (p.kind && objects[id] && !objects[id].userData.hasFinish) {
+        objects[id].updateWorldMatrix(true, true)
+        objects[id].traverse(finish)
+        objects[id].userData.hasFinish = true
+      }
+    }
+    const q = (v) => Math.round((v || 0) * 500)
+    const next =
+      (s.cart ? '1:' : '0:') +
+      points
+        .map(([id, p]) =>
+          [id, q(p.x), q(p.z), Math.round((p.a || 0) * 10), q(p.w), q(p.d)].join(','),
+        )
+        .join('|')
     if (next === key) return
     key = next
     ctx.fillStyle = '#fff'
@@ -223,22 +237,17 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     ctx.save()
     ctx.scale(512 / W, 512 / D)
     for (const [id, p] of points) {
-      if (p.kind && objects[id] && !objects[id].userData.hasFinish) {
-        objects[id].updateWorldMatrix(true, true)
-        objects[id].traverse(finish)
-        objects[id].userData.hasFinish = true
-      }
       ctx.save()
       ctx.translate(p.x, p.z)
       ctx.rotate((-p.a * Math.PI) / 180)
-      for (let i = 0; i < 18; i++) {
-        const f = i / 17
-        const margin = 0.36 * f * f - 0.08
+      for (let i = 0; i < 12; i++) {
+        const f = i / 11
+        const margin = 0.24 * f * f - 0.06
         const w = Math.max(0.035, (id === 'tv' && s.cart ? cartSpec.width : p.w) + margin * 2),
           d = Math.max(0.035, p.d + margin * 2)
-        ctx.fillStyle = 'rgba(0,0,0,' + (1 - f) * 0.094 * (p.h > 0.45 ? 1 : 0.6) + ')'
+        ctx.fillStyle = 'rgba(0,0,0,' + (1 - f) * 0.115 * (p.h > 0.45 ? 1 : 0.58) + ')'
         ctx.beginPath()
-        ctx.roundRect(-w / 2, -d / 2, w, d, 0.075 + f * 0.3)
+        ctx.roundRect(-w / 2, -d / 2, w, d, 0.065 + f * 0.22)
         ctx.fill()
       }
       ctx.restore()
@@ -247,6 +256,7 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     ambient.needsUpdate = true
   }
   const emission = new T.Color(0, 0, 0)
+  let lastNitsOverRef = -1
   sync.screenLight = {
     tvGlow: { value: emission },
     tvPos: panes.tvPos,
@@ -259,25 +269,34 @@ export function finishesForRoom(scene, objects, { W, H, D }, schedule, outside) 
     panes.tvPos.value.fromArray(face.origin)
     panes.tvWidth.value = sp.active
     // Scale the panel's linear RGB before the display shaders add glass,
-    // window reflections and sun glare. The same value reaches the mirror,
-    // both TV mounts, video frames and the window's secondary image.
+    // window reflections and sun glare, and scale room-illuminating tvGlow
+    // by physical panel SDR nits relative to L_ref = 200 cd/m².
     const level = picture ? pictureGain(s.tvBrightness) : 0
+    const { nitsOverRef, displayScale } = panelLuminanceScale(sp, s)
     const oldLevel = panes.pictureLevel.value
     const oldMap = panes.roomPicture.value
-    panes.pictureLevel.value = level
+    const oldNits = lastNitsOverRef
+    lastNitsOverRef = nitsOverRef
+    panes.pictureLevel.value = level * displayScale
     for (const display of displays) {
       display.color.setScalar(level)
       panes.roomPicture.value = display.map || panes.outdoors.value
     }
     if (level && mode !== '2d' && displays.size) {
-      emission.copy(meter(panes.roomPicture.value, performance.now())).multiplyScalar(level)
+      emission
+        .copy(meter(panes.roomPicture.value, performance.now()))
+        .multiplyScalar(level * nitsOverRef * 0.62)
     } else emission.setRGB(0, 0, 0)
     panes.roomDay.value = light ? Math.max(0, Math.min(1, (light.alt + 6) / 16)) : 1
     panes.panoramaMix.value = mode === '3d' ? 1 : 0
     outside.children[0].material.color
       .setRGB(2.7, 2.9, 3.1)
-      .multiplyScalar(0.05 + 0.95 * panes.roomDay.value)
-    return oldLevel !== level || oldMap !== panes.roomPicture.value
+      .multiplyScalar(0.004 + 0.996 * panes.roomDay.value)
+    return (
+      oldLevel !== panes.pictureLevel.value ||
+      oldNits !== nitsOverRef ||
+      oldMap !== panes.roomPicture.value
+    )
   }
   return sync
 }

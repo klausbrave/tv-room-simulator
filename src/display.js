@@ -1,79 +1,232 @@
 import * as T from 'three'
-import { rad, screenFrame } from './study.mjs'
+import { clamp, rad, screenFrame } from './study.mjs'
+import { coveringsFor, daylightOpenings, glazed } from './window-light.js'
+import { panelOpticsFor, solarAttenuation } from './photometry.mjs'
+import { pictureGain, REFERENCE_PANEL_NITS } from './lighting.js'
 
-// Match daylight.openingAt in room coordinates. The 17x9 grid is for counts
-// and occlusion. A separate fragment test keeps even a small reflection sharp.
-const header = `
+// Unified camera-synchronized physical panel BRDF & active display shader.
+// Drives 3D off-axis luminance, VA shadow-gamma shift, Schlick Fresnel window
+// & 0.533-deg solar disc glare (with distance-scaled t * angularBlurRad),
+// diffuse ambient black-level elevation (rhoDiff / pi * E_panel), UHD/PPD
+// pixel structure, and live A/B split-screen panel comparison directly from
+// the active camera ray on every frame (eliminating Sun-tab jumps and Walk desync).
+const header = /* glsl */ `
 varying vec3 roomPos;
 varying vec2 panelPixel;
-uniform vec3 viewerEye,displayNormal,solarRay;
+varying vec2 panelNormUv;
+
+uniform vec3 displayNormal;
+uniform vec3 displayRight;
+uniform vec3 displayOrigin;
+uniform vec3 solarRay;
 uniform vec2 boundsXZ;
 uniform vec4 paneBounds[24];
 uniform vec2 mullion[24];
 uniform float paneSide[24];
 uniform int numGlass;
-uniform float sideLoss,skyExposure,haze;
-uniform bool simulate;
 
-float throughPane(vec3 p,vec3 ray,float blur){
-  float tx=abs(ray.x)<.000001?1.e6:((ray.x<0.?0.:boundsXZ.x)-p.x)/ray.x;
-  float tz=abs(ray.z)<.000001?1.e6:((ray.z<0.?0.:boundsXZ.y)-p.z)/ray.z;
-  float t=min(tx,tz);
-  vec3 q=p+t*ray;
-  float side=tx<tz?(ray.x<0.?4.:2.):(ray.z<0.?1.:3.);
-  float u=tx<tz?(side==4.?boundsXZ.y-q.z:q.z):(side==3.?boundsXZ.x-q.x:q.x);
-  float visible=0.;
-  for(int i=0;i<24;i++){
-    if(i>=numGlass)break;
-    if(side!=paneSide[i])continue;
-    vec4 rect=paneBounds[i];
-    float edge=min(min(u-rect.x,rect.y-u),min(q.y-rect.z,rect.w-q.y));
-    edge=min(edge,abs(u-mullion[i].x)-mullion[i].y);
-    visible=max(visible,smoothstep(-blur,blur,edge));
+uniform float skyExposure;
+uniform float solarAtten;
+uniform float openFraction;
+uniform float roomLampFlux;
+uniform float tvPowered;
+uniform float sourcePixels;
+uniform float acuityPreview;
+
+// optics1: (cosPower, lInf, gammaShift45, displayNitsScale)
+// optics2: (R0, rhoDiff, angularBlurRad, haze)
+// optics3: (nativeBlackLinear, ipsGlowLinear, haloFactor, polarizerFlag)
+uniform vec4 optics1, optics2, optics3;
+uniform float abSplit;
+uniform vec4 abOptics1, abOptics2, abOptics3;
+
+float throughPaneDist(vec3 p, vec3 ray, float angularBlur, out float hitDist) {
+  float tx = abs(ray.x) < 0.000001 ? 1000000.0 : ((ray.x < 0.0 ? 0.0 : boundsXZ.x) - p.x) / ray.x;
+  float tz = abs(ray.z) < 0.000001 ? 1000000.0 : ((ray.z < 0.0 ? 0.0 : boundsXZ.y) - p.z) / ray.z;
+  float t = min(tx, tz);
+  hitDist = max(t, 0.000000);
+  if (t <= 0.000100) return 0.000000;
+  vec3 q = p + t * ray;
+  float side = tx < tz ? (ray.x < 0.0 ? 4.0 : 2.0) : (ray.z < 0.0 ? 1.0 : 3.0);
+  float u = tx < tz ? (side > 3.5 ? boundsXZ.y - q.z : q.z) : (side > 2.5 ? boundsXZ.x - q.x : q.x);
+  float blur = max(0.008000, t * angularBlur);
+  float visible = 0.000000;
+  for (int i = 0; i < 24; i++) {
+    if (i >= numGlass) break;
+    if (abs(side - paneSide[i]) > 0.250000) continue;
+    vec4 rect = paneBounds[i];
+    float edge = min(min(u - rect.x, rect.y - u), min(q.y - rect.z, rect.w - q.y));
+    if (mullion[i].x >= 0.000000 && mullion[i].y > 0.000000) {
+      edge = min(edge, abs(u - mullion[i].x) - mullion[i].y);
+    }
+    visible = max(visible, smoothstep(-blur, blur, edge));
   }
-  return t<0.?0.:visible;
+  return visible;
+}
+
+vec3 panelDiffuseIrradiance(vec3 p, vec3 n) {
+  vec3 E = vec3(0.000000);
+  if (skyExposure > 0.000100) {
+    for (int i = 0; i < 24; i++) {
+      if (i >= numGlass) break;
+      float side = paneSide[i];
+      if (side < 0.500000) continue;
+      vec4 rect = paneBounds[i];
+      float w = max(0.000000, rect.y - rect.x - 2.000000 * max(0.000000, mullion[i].y));
+      float h = max(0.000000, rect.w - rect.z);
+      float area = w * h;
+      if (area <= 0.000100) continue;
+      float uMid = 0.500000 * (rect.x + rect.y);
+      float yMid = 0.500000 * (rect.z + rect.w);
+      vec3 winPos;
+      vec3 winAxis;
+      if (side < 1.500000) {
+        winPos = vec3(uMid, yMid, 0.000000);
+        winAxis = vec3(0.000000, 0.000000, 1.000000);
+      } else if (side < 2.500000) {
+        winPos = vec3(boundsXZ.x, yMid, uMid);
+        winAxis = vec3(-1.000000, 0.000000, 0.000000);
+      } else if (side < 3.500000) {
+        winPos = vec3(boundsXZ.x - uMid, yMid, boundsXZ.y);
+        winAxis = vec3(0.000000, 0.000000, -1.000000);
+      } else {
+        winPos = vec3(0.000000, yMid, boundsXZ.y - uMid);
+        winAxis = vec3(1.000000, 0.000000, 0.000000);
+      }
+      vec3 toWin = winPos - p;
+      float d2 = dot(toWin, toWin) + area * 0.180000 + 0.020000;
+      float invD = inversesqrt(d2);
+      float outCos = max(0.000000, dot(-toWin, winAxis) * invD);
+      float inCos = max(0.000000, dot(toWin, n) * invD);
+      // Direct window sky view factor + room multi-bounce diffuse sky equilibrium.
+      float directFactor = outCos * (0.220000 + 0.780000 * inCos) * area / (3.141593 * d2 + area);
+      float roomBounce = 0.115000 * area / (boundsXZ.x * boundsXZ.y + 4.000000);
+      E += skyExposure * (directFactor * 36.000000 + roomBounce * 28.000000) * vec3(0.860000, 0.930000, 1.040000);
+    }
+    if (solarAtten > 0.000100 && openFraction > 0.000100) {
+      E += solarAtten * openFraction * 5.200000 * vec3(1.050000, 0.940000, 0.800000);
+    }
+  }
+  if (roomLampFlux > 0.000100) {
+    E += roomLampFlux * 1.450000 * vec3(1.000000, 0.740000, 0.460000);
+  }
+  return E;
 }
 `
-const optics = `
-vec2 pxFoot=max(abs(dFdx(panelPixel)),abs(dFdy(panelPixel)));
-float resolvable=1.-smoothstep(.16,.46,max(pxFoot.x,pxFoot.y));
-// Nominal UHD pixel grid only. No inference of a specific subpixel mask.
-if(resolvable>0.){
-  vec2 gap=abs(fract(panelPixel)-.5);
-  outgoingLight*=1.-.22*resolvable*smoothstep(.41,.5,max(gap.x,gap.y));
+
+const opticsChunk = /* glsl */ `
+// PANEL_EMISSION_START
+bool usePanelB = (abSplit > 0.001000 && abSplit < 0.999000 && panelNormUv.x >= abSplit);
+vec4 op1 = usePanelB ? abOptics1 : optics1;
+vec4 op2 = usePanelB ? abOptics2 : optics2;
+vec4 op3 = usePanelB ? abOptics3 : optics3;
+float panelActiveR0 = op2.x;
+float panelActiveHaze = op2.w;
+
+// Resolution-scaled pixel grid & acuity preview.
+vec2 activeGrid = panelNormUv * vec2(sourcePixels, sourcePixels * 0.562500);
+vec2 pxFoot = max(abs(dFdx(activeGrid)), abs(dFdy(activeGrid)));
+float resolvable = 1.000000 - smoothstep(0.160000, 0.480000, max(pxFoot.x, pxFoot.y));
+if (acuityPreview > 0.500000) {
+  resolvable = max(resolvable, 0.650000 * (1.000000 - smoothstep(0.450000, 1.350000, max(pxFoot.x, pxFoot.y))));
 }
-if(simulate){
-  vec3 incident=normalize(roomPos-viewerEye);
-  float facing=dot(-incident,displayNormal);
-  // Loss is measured on the horizontal axis. Tilt changes reflection
-  // geometry without inventing a vertical brightness calibration.
-  float theta=acos(clamp(dot(-normalize(incident.xz+vec2(.0000001)),normalize(displayNormal.xz)),0.,1.));
-  float side=min(theta/.78539816,1.);
-  outgoingLight*=1.-sideLoss*side*side;
-  if(skyExposure>0.&&facing>0.){
-    vec3 mirrored=reflect(incident,displayNormal);
-    float pane=throughPane(roomPos,mirrored,.018+haze*.45);
-    float cosine=max(0.,dot(solarRay,displayNormal));
-    float lit=cosine>0.?throughPane(roomPos,solarRay,.017):0.;
-    // Smooth disc around the reflected solar direction, 0.53 degrees across.
-    float sep=length(mirrored-solarRay);
-    float gleam=1.-smoothstep(.003,.008+haze*.055,sep);
-    float grazing=1.+.65*pow(1.-clamp(facing,0.,1.),5.);
-    // Linear-light illustration, without a lux measurement or panel BRDF.
-    outgoingLight+=skyExposure*(vec3(.69,.85,1.)*pane*mix(.13,.055,haze)*grazing
-      +vec3(1.,.85,.61)*lit*(.14*cosine+gleam*mix(3.,.43,haze)));
+if (resolvable > 0.000100) {
+  vec2 gap = abs(fract(activeGrid) - 0.500000);
+  outgoingLight *= 1.000000 - 0.220000 * resolvable * smoothstep(0.410000, 0.500000, max(gap.x, gap.y));
+}
+
+// Active camera ray in both perspective (Seat, Walk, Tour) and orthographic (3D room) modes.
+vec3 incident = isOrthographic
+  ? normalize(-vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z))
+  : normalize(roomPos - cameraPosition);
+float facing = dot(-incident, displayNormal);
+float cosTheta3D = clamp(facing, 0.000000, 1.000000);
+
+// Scale active emission by real panel SDR luminance ratio.
+outgoingLight *= op1.w;
+
+// Off-axis VA shadow-gamma washout & LCD native black / IPS glow when panel backlight is powered.
+if (tvPowered > 0.000100) {
+  if (op1.z < 0.995000) {
+    float offT = clamp((1.000000 - cosTheta3D) / 0.292893, 0.000000, 1.350000);
+    float gammaExp = clamp(1.000000 + (op1.z - 1.000000) * min(1.000000, offT * 0.850000 + offT * offT * 0.150000), 0.480000, 1.000000);
+    outgoingLight = pow(max(outgoingLight, vec3(0.000000)), vec3(gammaExp));
   }
+  float offOne = 1.000000 - cosTheta3D;
+  float lcdLeak = op3.x * (1.000000 + 2.200000 * pow(offOne, 1.500000)) + op3.y * offOne * offOne;
+  // Subtle local-dimming halo lift around bright regions on Mini-LED / LCD panels.
+  float localHalo = op3.z * dot(outgoingLight, vec3(0.212600, 0.715200, 0.072200)) * 0.018000;
+  outgoingLight += vec3(0.880000, 0.920000, 1.040000) * (lcdLeak + localHalo) * min(tvPowered, 1.000000);
+}
+
+// True 3D polar off-axis luminance curve: lInf + (1 - lInf) * cos^p(theta3D).
+float offAxisGain = op1.y + (1.000000 - op1.y) * pow(max(cosTheta3D, 0.000100), op1.x);
+outgoingLight *= offAxisGain;
+
+if (facing > 0.000100) {
+  // Energy-conserving Schlick Fresnel for front optical coating.
+  float fresnel = panelActiveR0 + (1.000000 - panelActiveR0) * pow(1.000000 - cosTheta3D, 5.000000);
+
+  // Specular window & true 0.533-deg (0.00465 rad half-angle) solar disc reflection.
+  if (skyExposure > 0.000100) {
+    vec3 mirrored = reflect(incident, displayNormal);
+    float hitT = 0.000000;
+    float pane = throughPaneDist(roomPos, mirrored, max(0.004500, op2.z), hitT);
+    // Broadened anti-glare coatings spread peak specular luminance over a wider solid angle.
+    float peakSpread = 1.000000 / (1.000000 + 18.000000 * op2.z);
+    vec3 windowSky = vec3(0.720000, 0.860000, 1.020000) * (1.450000 * skyExposure);
+    outgoingLight += windowSky * pane * fresnel * (0.320000 + 0.680000 * peakSpread);
+
+    if (solarAtten > 0.000100 && length(solarRay) > 0.500000) {
+      float sunHitT = 0.000000;
+      float sunCos = max(0.000000, dot(solarRay, displayNormal));
+      float directLit = sunCos > 0.000000 ? throughPaneDist(roomPos, solarRay, 0.008000, sunHitT) : 0.000000;
+      float angSep = acos(clamp(dot(normalize(mirrored), normalize(solarRay)), -1.000000, 1.000000));
+      float discRadius = 0.004650 + op2.z * 0.650000;
+      float gleam = (1.000000 - smoothstep(discRadius * 0.720000, discRadius * 1.850000, angSep)) * pane;
+      vec3 sunTint = mix(vec3(1.000000, 0.640000, 0.340000), vec3(1.000000, 0.910000, 0.740000), solarAtten);
+      outgoingLight += sunTint * solarAtten * (
+        directLit * sunCos * (op2.y / 3.141593) * 18.000000 +
+        gleam * fresnel * mix(85.000000, 8.500000, panelActiveHaze)
+      );
+    }
+  }
+
+  // Diffuse ambient black-level backscatter: (rhoDiff / pi) * E_panel(p, n_TV).
+  // Polarizer-free QD-OLED (polarizerFlag < 0.5) exhibits characteristic faint magenta-neutral quantum-dot backscatter.
+  vec3 Epanel = panelDiffuseIrradiance(roomPos, displayNormal);
+  vec3 substrateTint = mix(vec3(1.065000, 0.955000, 1.045000), vec3(0.980000, 0.990000, 1.020000), op3.w);
+  outgoingLight += (op2.y / 3.141593) * Epanel * substrateTint;
+}
+
+// Crisp A/B split-screen comparison wipe divider line on the 3D TV.
+if (abSplit > 0.001000 && abSplit < 0.999000) {
+  float uvFw = max(fwidth(panelNormUv.x), 0.000800);
+  float splitLine = 1.000000 - smoothstep(uvFw * 0.850000, uvFw * 2.100000, abs(panelNormUv.x - abSplit));
+  outgoingLight = mix(outgoingLight, vec3(0.920000, 0.950000, 1.000000), splitLine * 0.880000);
 }
 #include <opaque_fragment>`
 
-export function bindDisplays(scene, { W, D, openings }) {
+function packOptics(modelOrClass, v1, v2, v3) {
+  const op = panelOpticsFor(modelOrClass)
+  const nitsScale = clamp(op.sdrNits / REFERENCE_PANEL_NITS, 0.58, 2.45)
+  v1.set(op.cosPower, op.lInf, op.gammaShift45, nitsScale)
+  v2.set(op.R0, op.rhoDiff, op.angularBlurRad, op.haze)
+  v3.set(op.nativeBlackNits / 200, op.ipsGlowNits / 200, op.haloFactor, op.polarizer ? 1 : 0)
+  return op
+}
+
+export function bindDisplays(scene, dims) {
+  const { W, D, openings } = dims
   const glass = openings
     .map((o, i) => ({ ...o, i }))
-    .filter((o) => o.type === 'window' || o.type === 'deck')
+    .filter((o) => glazed(o))
     .slice(0, 24)
+
   const U = {
-    viewerEye: { value: new T.Vector3() },
-    displayNormal: { value: new T.Vector3() },
+    displayNormal: { value: new T.Vector3(0, 0, 1) },
+    displayRight: { value: new T.Vector3(1, 0, 0) },
+    displayOrigin: { value: new T.Vector3() },
     solarRay: { value: new T.Vector3() },
     boundsXZ: { value: new T.Vector2(W, D) },
     numGlass: { value: glass.length },
@@ -84,52 +237,136 @@ export function bindDisplays(scene, { W, D, openings }) {
       }),
     },
     paneSide: { value: new Float32Array(24) },
-    mullion: { value: Array.from({ length: 24 }, () => new T.Vector2()) },
-    sideLoss: { value: 0 },
-    skyExposure: { value: 0 },
-    haze: { value: 0 },
-    simulate: { value: false },
+    mullion: { value: Array.from({ length: 24 }, () => new T.Vector2(-1, 0)) },
+    skyExposure: { value: 1 },
+    solarAtten: { value: 0 },
+    openFraction: { value: 0.65 },
+    roomLampFlux: { value: 1 },
+    tvPowered: { value: 1 },
+    sourcePixels: { value: 3840 },
+    acuityPreview: { value: 0 },
+    optics1: { value: new T.Vector4(1.0, 0.12, 1.0, 1.0) },
+    optics2: { value: new T.Vector4(0.015, 0.0015, 0.0045, 0.0) },
+    optics3: { value: new T.Vector4(0.0, 0.0, 0.0, 1.0) },
+    abSplit: { value: -1 },
+    abOptics1: { value: new T.Vector4(1.0, 0.12, 1.0, 1.0) },
+    abOptics2: { value: new T.Vector4(0.015, 0.0015, 0.0045, 0.0) },
+    abOptics3: { value: new T.Vector4(0.0, 0.0, 0.0, 1.0) },
+    // Retained for backward compatibility with external uniform readers.
+    abOptics: { value: new T.Vector4(0.015, 0.0015, 0.0045, 0.0) },
   }
+  scene.userData.displayUniforms = U
+
+  const defaultCoverings = coveringsFor(dims, null, !dims.custom)
+
   scene.traverse((o) => {
     const m = o.material
     if (m?.name !== 'OLED landscape') return
-    m.customProgramCacheKey = () => 'room-display-1'
+    m.customProgramCacheKey = () => 'room-display-brdf-2'
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, U)
       shader.vertexShader =
-        'varying vec3 roomPos; varying vec2 panelPixel;\n' +
+        'varying vec3 roomPos; varying vec2 panelPixel; varying vec2 panelNormUv;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-    roomPos=(modelMatrix*vec4(transformed,1.)).xyz;
-    panelPixel=uv*vec2(3840.,2160.);`,
+    roomPos = (modelMatrix * vec4(transformed, 1.000000)).xyz;
+    panelNormUv = uv;
+    panelPixel = uv * vec2(3840.000000, 2160.000000);`,
         )
       shader.fragmentShader =
-        header + shader.fragmentShader.replace('#include <opaque_fragment>', optics)
+        header + shader.fragmentShader.replace('#include <opaque_fragment>', opticsChunk)
     }
     m.needsUpdate = true
   })
-  return (state, p, frame) => {
-    U.simulate.value = !!frame
-    if (!frame) return
-    const { light, eye } = frame
-    const az = light.az * rad,
-      alt = light.alt * rad
-    U.viewerEye.value.fromArray(eye)
-    U.displayNormal.value.fromArray(screenFrame(state).normal)
-    U.solarRay.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt))
-    if (light.mode !== 'sun') U.solarRay.value.set(0, 0, 0)
-    U.sideLoss.value = (p.loss45 || 0) / 100
-    U.skyExposure.value =
-      light.mode === 'night' ? 0 : Math.min(1, Math.max(0, (light.alt + 6) / 12))
-    U.haze.value = p.series === 'S95H' ? 1 : p.panelFinish?.includes('satin') ? 0.38 : 0
+
+  return (state, p = {}, frame = null) => {
+    if (!state?.points?.tv) return
+    const face = screenFrame(state)
+    U.displayNormal.value.fromArray(face.normal)
+    U.displayRight.value.fromArray(face.right)
+    U.displayOrigin.value.fromArray(face.origin)
+    U.boundsXZ.value.set(W, D)
+
+    const primarySpec = state.panelClass ? { ...p, panelClass: state.panelClass } : p
+    const opA = packOptics(primarySpec, U.optics1.value, U.optics2.value, U.optics3.value)
+
+    // Support live 3D A/B split-screen comparison across any state convention.
+    const rawSplit =
+      typeof state.abSplit === 'number'
+        ? state.abSplit
+        : typeof state.splitWipe === 'number'
+          ? state.splitWipe
+          : typeof state.compareWipe === 'number'
+            ? state.compareWipe
+            : state.abCompare || state.abEnabled
+              ? 0.5
+              : -1
+    const splitActive = rawSplit > 0.001 && rawSplit < 0.999
+    U.abSplit.value = splitActive ? rawSplit : -1
+    if (splitActive) {
+      const altTarget =
+        state.abOptics ||
+        state.abModel ||
+        state.abPanelClass ||
+        state.modelB ||
+        state.compareModel ||
+        (opA.id === 'woled-glossy' ? 'qdoled-matte' : 'woled-glossy')
+      packOptics(altTarget, U.abOptics1.value, U.abOptics2.value, U.abOptics3.value)
+      U.abOptics.value.copy(U.abOptics2.value)
+    }
+
+    U.tvPowered.value = pictureGain(state.tvBrightness ?? 65)
+    U.roomLampFlux.value = state.roomLights !== false ? 1 : 0
+    U.sourcePixels.value = state.sourcePixels || (state.contentMode === '1080p' ? 1920 : 3840)
+    U.acuityPreview.value =
+      state.acuityPreview || state.contentMode === 'acuity' || state.contentAspect === 'acuity'
+        ? 1
+        : 0
+
+    const light =
+      frame?.light ??
+      daylightOpenings(
+        dims,
+        state.coverings ? coveringsFor(dims, state.coverings, !dims.custom) : defaultCoverings,
+      )
+    U.openFraction.value = light.openArea ?? 0
+
+    if (frame?.light) {
+      const l = frame.light
+      const az = l.az * rad,
+        alt = l.alt * rad
+      U.skyExposure.value = l.mode === 'night' ? 0 : clamp((l.alt + 6) / 12, 0, 1)
+      if (l.mode === 'sun' && l.alt > 0) {
+        U.solarRay.value.set(
+          Math.sin(az) * Math.cos(alt),
+          Math.sin(alt),
+          -Math.cos(az) * Math.cos(alt),
+        )
+        U.solarAtten.value = solarAttenuation(l.alt)
+      } else {
+        U.solarRay.value.set(0, 0, 0)
+        U.solarAtten.value = 0
+      }
+    } else {
+      // Match daytime diffuse window exposure prior to opening Sun tab so zero brightness jump occurs.
+      U.skyExposure.value = 1
+      U.solarRay.value.set(0, 0, 0)
+      U.solarAtten.value = 0
+    }
+
     glass.forEach((o, i) => {
       const pane = light.panes?.[o.i] ?? o
       const bounds = pane.clear ?? pane
-      U.paneBounds.value[i].set(bounds.near, bounds.far, bounds.bottom ?? 0, bounds.top)
+      U.paneBounds.value[i].set(
+        bounds.near ?? 0,
+        bounds.far ?? 0,
+        bounds.bottom ?? 0,
+        bounds.top ?? 2.1,
+      )
       U.mullion.value[i].set(bounds.bar ?? -1, bounds.half ?? 0)
       U.paneSide.value[i] =
-        pane.blocked || light.closed.includes(o.i)
+        pane.blocked || light.closed?.includes(o.i)
           ? 0
           : 1 + ['back', 'right', 'front', 'left'].indexOf(o.side)
     })

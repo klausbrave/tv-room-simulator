@@ -143,6 +143,7 @@ uniform vec4 readingLamp;
 uniform vec4 wallLamp;
 uniform vec3 tvGlow, tvPos, tvNormal;
 uniform float tvWidth;
+uniform float biasWatts;
 uniform vec3 poolOrigin[6];
 uniform float poolWatts;
 uniform vec3 loungeSize;
@@ -211,24 +212,55 @@ vec3 roomIrradiance(vec3 p,vec3 n,vec3 r,float rough,out vec3 spec){
   vec3 uv=(p+n*.155)/loungeSize;
   uv.y=clamp(uv.y,.0625,.9375)*.5;
   vec4 bounce=texture(lightField,uv);
-  vec3 moment=(texture(lightField,uv+vec3(0.,.5,0.)).rgb*255.-128.)/127.;
+  vec3 moment=texture(lightField,uv+vec3(0.,.5,0.)).rgb*2.-1.;
   float incidence=clamp(1.+1.45*dot(n,moment),.23,2.35);
   float visibility=mix(1.,.18+.82*bounce.a,fieldReady);
   vec3 indirect=skyRoom*sky*vec3(2.72,2.96,3.36)*visibility;
   vec3 first=min(shine,1.2)*skyFlux*vec3(.29,.171,.09);
-  vec3 ambient=bounce.rgb*incidence*vec3(.62,.613,.593);
+  // HalfFloatType lightField stores unclamped 1.6x linear radiance; divide by 1.6 to match prior HDR scale without 8-bit clipping.
+  vec3 ambient=(bounce.rgb*0.625000)*incidence*vec3(.992,.981,.949);
   vec3 fallback=vec3(.081,.057,.038)*skyFlux+ground*skyRoom*vec3(.24,.21,.18);
   indirect+=bounceGain*(first*.37+mix(fallback,ambient,fieldReady));
   spec*=skyRoom;
-  // Approximate the panel as a diffuse area source. Solid angle shrinks
-  // with distance and obliquity. The back of the TV emits no light.
-  if(dot(tvGlow,vec3(1.))>.0001){
+  // Physical diffuse area source for active TV screen with normalized direction vector.
+  if(dot(tvGlow,vec3(1.))>.00005){
     vec3 d=tvPos-p;
-    float area=tvWidth*tvWidth*.5625;
-    float r2=dot(d,d)+area*.09+.0001;
-    float toward=max(0.,dot(-d,tvNormal));
-    float incidence=max(0.,dot(d,n));
-    indirect+=tvGlow*(toward*incidence/r2)*area/(3.14159*r2+area);
+    float d2=dot(d,d);
+    float invD=inversesqrt(d2+.002500);
+    vec3 L=d*invD;
+    float area=tvWidth*tvWidth*.562500;
+    float toward=max(0.,dot(-L,tvNormal));
+    float incidenceTv=max(0.,dot(L,n));
+    float formFactor=(toward*incidenceTv*area)/(3.141593*d2+area+.040000);
+    indirect+=tvGlow*formFactor;
+    if(rough<.82 && toward>.01){
+      float align=max(0.,dot(r,L));
+      float lobe=pow(align,mix(36.,3.,rough));
+      spec+=tvGlow*formFactor*lobe*(1.-rough*.75)*.55;
+    }
+  }
+  // Optional SMPTE / ITU CIE D65 (6504 K, 10% reference white) rear-wall bias light behind TV.
+  if(biasWatts>.0001){
+    vec3 biasOrigin=tvPos-tvNormal*.032000;
+    vec3 db=biasOrigin-p;
+    float db2=dot(db,db);
+    float invDb=inversesqrt(db2+.003600);
+    vec3 Lb=db*invDb;
+    float stripArea=max(.18,tvWidth*.82*(tvWidth*.5625*.78));
+    // Direct backward wash onto the wall behind the TV chassis.
+    float rearFacing=max(0.,dot(Lb,tvNormal));
+    float surfCos=max(0.,dot(Lb,n));
+    float halo=(rearFacing*surfCos*stripArea)/(3.141593*db2+stripArea*.55+.025);
+    // Gentle room-wide D65 indirect return bounced off the rear wall behind the TV.
+    vec3 wallPatch=tvPos-tvNormal*.140000;
+    vec3 dw=wallPatch-p;
+    float dw2=dot(dw,dw);
+    float invDw=inversesqrt(dw2+.040000);
+    vec3 Lw=dw*invDw;
+    float bounceCos=max(0.,dot(-Lw,tvNormal))*max(0.,dot(Lw,n));
+    float roomReturn=(bounceCos*stripArea*.16)/(3.141593*dw2+stripArea+.25);
+    vec3 d65=vec3(0.988000,0.996000,1.016000)*(0.185000*biasWatts);
+    indirect+=d65*(halo+roomReturn);
   }
   if(readingLamp.w>0.){
     vec3 d=readingLamp.xyz-p;
@@ -290,7 +322,9 @@ const integration = `
 // a trail of obsolete lighting changes or blocks a frame on ray casting.
 function probePass(schedule) {
   const [x, y, z] = grid
-  const field = new T.Data3DTexture(new Uint8Array(x * y * z * 8), x, y * 2, z)
+  const field = new T.Data3DTexture(new Uint16Array(x * y * z * 8), x, y * 2, z)
+  field.format = T.RGBAFormat
+  field.type = T.HalfFloatType
   field.magFilter = field.minFilter = T.LinearFilter
   field.needsUpdate = true
   let worker,
@@ -381,6 +415,7 @@ export function roomRadiance({
       ),
     },
     poolWatts: { value: 0 },
+    biasWatts: { value: 0 },
     skyRoom: { value: 1 },
     skyStudio: { value: 0 },
     skyFlux: { value: 0 },
@@ -442,7 +477,11 @@ export function roomRadiance({
     keyWall
   ] || [1, 0.098, 0.602]
   const k = T.MathUtils.smoothstep
+  const contactLightPos = { value: new T.Vector4(dims.W * 0.5, dims.H * 0.92, dims.D * 0.5, 0) }
+  const sceneLuma = { value: 1 }
+  const lockExposure = { value: 0 }
   let last,
+    lastPracticalKey = '',
     previouslyIsolated = false
   return {
     update: radiance,
@@ -452,6 +491,10 @@ export function roomRadiance({
       loungeSize: u.loungeSize,
       leafShadows: u.leafShadows,
       skyStudio: u.skyStudio,
+      contactLightPos,
+      sceneLuma,
+      lockExposure,
+      schedule,
     },
   }
   function radiance(s, cam, mode, light, inspect, changed, bulb, showTV) {
@@ -472,7 +515,7 @@ export function roomRadiance({
         : original)
     const fraction = openings.openArea
     const day = light ? k(light.alt, -7, 11) : 1
-    const trans = day * (0.08 + 0.92 * fraction)
+    const trans = fraction > 0 ? day * (0.04 * Math.min(1, fraction * 10) + 0.96 * fraction) : 0
     const lit = day * Math.sqrt(fraction)
     u.skyStudio.value = Number(!light && !isolate)
     u.skyRoom.value = isolate ? 0 : day
@@ -480,7 +523,16 @@ export function roomRadiance({
     u.bounceGain.value = Number(!isolate && look.bounce)
     // Daylight changes how noticeable a lamp is, never its output.
     u.poolWatts.value = fixtures.switch(!isolate && s.roomLights)
+    const biasOn = !isolate && showTV && Boolean(s.biasLight)
+    u.biasWatts.value = biasOn ? (typeof s.biasLight === 'number' ? s.biasLight : 1) : 0
     u.fieldReady.value = Number(!isolate && probes.ready)
+
+    const tvCol = u.tvGlow?.value
+    const tvLuma =
+      !isolate && showTV && tvCol ? tvCol.r * 0.2126 + tvCol.g * 0.7152 + tvCol.b * 0.0722 : 0
+    const lampsOn = !isolate && Boolean(s.roomLights)
+    const readingOn = !isolate && u.readingLamp.value.w > 0.001
+
     if (!isolate) {
       if (!light) {
         sun.position
@@ -496,13 +548,90 @@ export function roomRadiance({
       }
       fill.color.setRGB(0.83, 0.88, 1).lerp(new T.Color(1, 0.887, 0.753), 0.36 + 0.56 * lit)
       fill.groundColor.setRGB(1, 0.74, 0.53)
-      fill.intensity = 0.118 + (0.76 + 0.24 * fraction) * lit * 0.147
-      scene.environmentIntensity = 0.028 + 0.044 * trans
+      // Strictly proportional to actual active light sources — zero phantom midnight fill!
+      const skyFill = (0.118 + (0.76 + 0.24 * fraction) * lit * 0.147) * trans
+      const interiorFill =
+        (lampsOn ? 0.018 : 0) +
+        (readingOn ? 0.006 : 0) +
+        Math.min(0.016, tvLuma * 0.011) +
+        (biasOn ? 0.005 : 0)
+      fill.intensity = skyFill + interiorFill
+      scene.environmentIntensity =
+        0.072 * trans +
+        (lampsOn ? 0.008 : 0) +
+        Math.min(0.006, tvLuma * 0.004) +
+        (biasOn ? 0.0025 : 0)
       renderer.toneMappingExposure = cam.isPerspectiveCamera ? 1.01 : 1.22
     }
+
+    // Estimate physical scene luminance & dominant contact-shadow emitter for post-processing.
+    lockExposure.value = s.lockExposure || look.lockExposure ? 1 : 0
+    sceneLuma.value = !light
+      ? 1.0
+      : Math.max(
+          0.002,
+          trans * (0.58 + 0.12 * sun.intensity) +
+            (lampsOn ? 0.16 : 0) +
+            (readingOn ? 0.05 : 0) +
+            Math.min(0.14, tvLuma * 0.08) +
+            (biasOn ? 0.03 : 0),
+        )
+
+    if (!isolate) {
+      if (readingOn && trans < 0.25 && !lampsOn) {
+        contactLightPos.value.set(
+          u.readingLamp.value.x,
+          u.readingLamp.value.y,
+          u.readingLamp.value.z,
+          0.55,
+        )
+      } else if (lampsOn && trans < 0.45) {
+        const spot = fixtures.spots[0]?.centre
+        contactLightPos.value.set(
+          spot ? spot.x : dims.W * 0.5,
+          spot ? spot.y : dims.H - 0.05,
+          spot ? spot.z : dims.D * 0.5,
+          0.48,
+        )
+      } else if (tvLuma > 0.02 && trans < 0.15) {
+        contactLightPos.value.set(
+          u.tvPos.value.x,
+          u.tvPos.value.y,
+          u.tvPos.value.z,
+          Math.min(0.42, tvLuma * 0.35),
+        )
+      } else if (trans > 0.05) {
+        const w0 = u.skyWindow.value[0]
+        contactLightPos.value.set(
+          w0 && w0.w > 0 ? w0.x : dims.W * 0.5,
+          w0 && w0.w > 0 ? w0.y : dims.H * 0.65,
+          w0 && w0.w > 0 ? w0.z : dims.D * 0.5,
+          Math.min(0.36, trans * 0.36),
+        )
+      } else {
+        contactLightPos.value.w = 0
+      }
+    } else {
+      contactLightPos.value.w = 0
+    }
+
     dir.subVectors(sun.position, sun.target.position).normalize()
-    if (changed || last !== openings || isolate !== previouslyIsolated) {
+    const practicalKey = [
+      lampsOn,
+      biasOn,
+      Math.round(u.readingLamp.value.w * 20),
+      showTV ? Math.round((s.tvBrightness ?? 65) / 8) : 0,
+      s.finishes?.floor || 'carpet',
+    ].join('|')
+
+    if (
+      changed ||
+      last !== openings ||
+      isolate !== previouslyIsolated ||
+      practicalKey !== lastPracticalKey
+    ) {
       last = openings
+      lastPracticalKey = practicalKey
       previouslyIsolated = isolate
       let j = 0,
         flux = 0
@@ -557,7 +686,39 @@ export function roomRadiance({
         j++
       }
       u.skyFlux.value = Math.min(1, flux * 0.56) * Math.min(1, sun.intensity * 0.22)
-      if (!isolate)
+      if (!isolate) {
+        const emitters = []
+        if (tvLuma > 0.0005 && u.tvWidth.value > 0.1) {
+          emitters.push([
+            u.tvPos.value.x,
+            u.tvPos.value.y,
+            u.tvPos.value.z,
+            u.tvNormal.value.x,
+            u.tvNormal.value.y,
+            u.tvNormal.value.z,
+            u.tvWidth.value,
+            u.tvWidth.value * 0.5625,
+            tvCol.r * 0.55,
+            tvCol.g * 0.55,
+            tvCol.b * 0.55,
+          ])
+        }
+        if (biasOn && u.tvWidth.value > 0.1) {
+          const bw = u.biasWatts.value * 0.12
+          emitters.push([
+            u.tvPos.value.x - u.tvNormal.value.x * 0.035,
+            u.tvPos.value.y - u.tvNormal.value.y * 0.035,
+            u.tvPos.value.z - u.tvNormal.value.z * 0.035,
+            -u.tvNormal.value.x,
+            -u.tvNormal.value.y,
+            -u.tvNormal.value.z,
+            u.tvWidth.value * 0.85,
+            u.tvWidth.value * 0.5625 * 0.8,
+            0.988 * bw,
+            0.996 * bw,
+            1.016 * bw,
+          ])
+        }
         probes.send({
           size: [dims.W, dims.H, dims.D],
           openings: panels,
@@ -570,8 +731,10 @@ export function roomRadiance({
             u.wallLamp.value.toArray(),
             ...fixtures.spots.map(({ centre: p }) => [p.x, p.y, p.z, u.poolWatts.value * 0.35]),
           ],
+          emitters,
           light: [...dir.toArray(), sun.intensity, ...sun.color.toArray()],
         })
+      }
     }
     return probes.consume()
   }

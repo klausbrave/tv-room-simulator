@@ -85,9 +85,19 @@ export function detail(m, kind, floorMode) {
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-    vec2 slope=vec2(dFdx(fibre),dFdy(fibre));
-    normal=normalize(normal+vec3(-slope*.43,0.));
-    roughnessFactor=clamp(roughnessFactor-fibre*.14,.0525,1.);
+    // Mikkelsen (2020) view-space surface-gradient micro-normal normalized to O(1) unit derivatives.
+    vec3 surfPos = -vViewPosition;
+    vec3 dPdx = dFdx(surfPos);
+    vec3 dPdy = dFdy(surfPos);
+    float pxScale = max(max(length(dPdx), length(dPdy)), 0.000010);
+    vec3 uDx = dPdx / pxScale;
+    vec3 uDy = dPdy / pxScale;
+    vec3 r1 = cross(uDy, normal);
+    vec3 r2 = cross(normal, uDx);
+    float det = dot(uDx, r1);
+    vec3 surfGrad = sign(det) * (dFdx(fibre) * r1 + dFdy(fibre) * r2);
+    normal = normalize(normal - (0.000850 / (pxScale * max(abs(det), 0.080000))) * surfGrad);
+    roughnessFactor = clamp(roughnessFactor - fibre * 0.140000, 0.052500, 1.000000);
     `,
         )
   }

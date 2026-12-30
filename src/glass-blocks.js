@@ -262,12 +262,27 @@ function hallReturn(hall, middle, carpet) {
   const metal = new T.MeshStandardMaterial({ color: 0x544e42, metalness: 0.65 })
   const gap = new T.MeshStandardMaterial({ color: 0x494639 })
   const groups = new Map()
-  function box(mat, x, y, z, w, h, d, bevel = 0) {
+  function box(mat, x, y, z, w, h, d, bevel = 0, meterUv = false) {
     const geo = bevel
       ? new RoundedBoxGeometry(w, h, d, 2, bevel)
       : new T.BoxGeometry(w, h, d).toNonIndexed()
+    geo.translate(x, y, z)
+    if (meterUv) {
+      const { position, normal, uv } = geo.attributes
+      if (position && normal && uv) {
+        for (let i = 0; i < position.count; i++) {
+          const ny = Math.abs(normal.getY(i))
+          const nx = Math.abs(normal.getX(i)),
+            nz = Math.abs(normal.getZ(i))
+          const horiz = ny > Math.max(nx, nz)
+          const u = horiz || nz > nx ? position.getX(i) + g.position.x : position.getZ(i)
+          const v = horiz ? position.getZ(i) : position.getY(i)
+          uv.setXY(i, u, v)
+        }
+      }
+    }
     if (!groups.has(mat)) groups.set(mat, [])
-    groups.get(mat).push(geo.translate(x, y, z))
+    groups.get(mat).push(geo)
   }
   box(
     new T.MeshStandardMaterial({ map: carpet, roughness: 0.98 }),
@@ -277,6 +292,8 @@ function hallReturn(hall, middle, carpet) {
     2,
     0.025,
     1.38,
+    0,
+    true,
   )
   box(paint, 0, 2.22, -0.68, 2, 0.04, 1.36)
   box(paint, 0, 1.1, -1.33, 2, 2.2, 0.05)

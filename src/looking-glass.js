@@ -32,13 +32,13 @@ function silveredFace(mesh, group, forward) {
 }
 
 // Both displays sample the room reflected in their own plane. Only use
-// this projection at its original eye point, never inside another mirror.
-// The coating approximates glossy vs diffuse reflection, not measured BRDFs.
-function polished(glass, target, projector, tint, eye, television, picture) {
+// this projection at its original eye point (perspective or 3D orthographic
+// virtual eye), never recursively inside another mirror pass.
+function polished(glass, target, projector, tint, eye, orthoFlag, television, picture) {
   const m = glass.material,
     prior = m.onBeforeCompile,
     base = m.customProgramCacheKey()
-  m.customProgramCacheKey = () => base + '-room-reflection'
+  m.customProgramCacheKey = () => base + '-room-reflection-2'
   m.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
     Object.assign(shader.uniforms, {
@@ -46,6 +46,7 @@ function polished(glass, target, projector, tint, eye, television, picture) {
       returnedProjection: { value: projector },
       returnedGain: tint,
       returnedEye: { value: eye },
+      returnedOrtho: orthoFlag,
       picture,
     })
     shader.vertexShader =
@@ -53,7 +54,7 @@ function polished(glass, target, projector, tint, eye, television, picture) {
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-      returnUv=modelMatrix*vec4(transformed,1.);`,
+      returnUv = modelMatrix * vec4(transformed, 1.000000);`,
       )
     shader.fragmentShader =
       `
@@ -62,37 +63,56 @@ function polished(glass, target, projector, tint, eye, television, picture) {
       uniform sampler2D returnedImage;
       uniform float returnedGain;
       uniform vec3 returnedEye;
+      uniform float returnedOrtho;
       uniform bool picture;
     ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-      if (returnedGain>.5 && distance(cameraPosition,returnedEye)<.0001){
-        vec4 v=returnedProjection*returnUv;
-        vec2 q=v.xy/max(v.w,.001)*.5+.5;
+      bool primaryCamera = (returnedOrtho > 0.500000 && isOrthographic)
+        || (returnedOrtho < 0.500000 && !isOrthographic && distance(cameraPosition, returnedEye) < 0.000500);
+      if (returnedGain > 0.500000 && primaryCamera) {
+        vec4 v = returnedProjection * returnUv;
+        vec2 q = v.xy / max(v.w, 0.001000) * 0.500000 + 0.500000;
         ${
           television
             ? `
-          float angle=clamp(dot(normalize(returnedEye-returnUv.xyz),coating.xyz),0.,1.);
-          float edge=pow(1.-angle,4.);
-          // Rougher anti-glare coatings broaden and spread the window image.
-          float level=.75+4.55*coating.w;
-          vec3 actual=textureLod(returnedImage,q,level).rgb;
-          outgoingLight+=min(actual,vec3(1.38))*(.026+.245*edge)*(1.-.57*coating.w);
+          vec3 viewDir = isOrthographic
+            ? normalize(vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z))
+            : normalize(returnedEye - returnUv.xyz);
+          float cosAng = clamp(dot(viewDir, coating.xyz), 0.000000, 1.000000);
+          // Energy-conserving Schlick Fresnel without artificial 1.38 HDR clamping.
+          float fresnel = panelActiveR0 + (1.000000 - panelActiveR0) * pow(1.000000 - cosAng, 5.000000);
+          float level = 0.550000 + 4.750000 * panelActiveHaze;
+          vec3 actual = max(textureLod(returnedImage, q, level).rgb, vec3(0.000000));
+          // Soft compression only on extreme (> 16x white) specular pinpoints to prevent mip aliasing.
+          vec3 hdrRefl = actual / (1.000000 + 0.035000 * max(max(actual.r, actual.g), actual.b));
+          float specRetention = mix(1.000000, 0.300000, panelActiveHaze);
+          outgoingLight += hdrRefl * fresnel * specRetention;
         `
             : `
-          float angle=abs(dot(normal,normalize(vViewPosition)));
-          vec3 actual=textureLod(returnedImage,q,1.7).rgb;
-          outgoingLight+=min(actual,vec3(1.27))*(.064+.245*pow(1.-angle,4.));
+          float cosAng = abs(dot(normal, isOrthographic ? vec3(0.000000, 0.000000, 1.000000) : normalize(vViewPosition)));
+          float fresnel = 0.042000 + 0.958000 * pow(1.000000 - clamp(cosAng, 0.000000, 1.000000), 5.000000);
+          vec3 actual = max(textureLod(returnedImage, q, 1.650000).rgb, vec3(0.000000));
+          vec3 hdrRefl = actual / (1.000000 + 0.040000 * max(max(actual.r, actual.g), actual.b));
+          outgoingLight += hdrRefl * fresnel * 1.150000;
         `
         }
       }
-      #include <opaque_fragment>`,
+      #include <opaque_fragment>
+      ${
+        television
+          ? `
+      // Tag primary-view active TV pixels in RGBA16F film alpha (2.0) so post-processing preserves display chroma & black floor.
+      if (primaryCamera) gl_FragColor.a = 2.000000;
+      `
+          : ''
+      }`,
       )
     if (television)
       shader.fragmentShader = shader.fragmentShader.replace(
-        'if(simulate){',
-        'if(!picture) outgoingLight=vec3(.0007);\nif(simulate){',
+        '// PANEL_EMISSION_START',
+        'if (!picture) outgoingLight = vec3(0.000000);\n// PANEL_EMISSION_START',
       )
   }
 }
@@ -117,6 +137,7 @@ export function lookingGlass(context) {
     for (const plane of planes) plane(camera, dirty, lightweight)
   }
 }
+
 function projectPlane({ scene, renderer, schedule, sun }, group, name, width, height, picture) {
   if (!group) return
   const mirror = name === 'Mirror silver',
@@ -134,6 +155,7 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
   )
   if (!face) return
   const eye = new T.Vector3()
+  const orthoFlag = { value: 0 }
   const projector = new T.Matrix4(),
     frustum = new T.Frustum()
   const target = new T.WebGLRenderTarget(width, height, {
@@ -142,7 +164,7 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
     generateMipmaps: true,
   })
   const tint = { value: 0 }
-  if (!mirror) polished(glass, target, projector, tint, eye, tv, picture)
+  if (!mirror) polished(glass, target, projector, tint, eye, orthoFlag, tv, picture)
   else
     glass.material = new T.ShaderMaterial({
       name: 'Silvered float glass',
@@ -156,10 +178,10 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
       varying vec4 uvMirror;
       varying float fresnel;
       void main(){
-        vec4 view=modelViewMatrix*vec4(position,1.);
-        gl_Position=projectionMatrix*view;
-        uvMirror=mirrorProjection*modelMatrix*vec4(position,1.);
-        fresnel=1.-abs(dot(normalize(normalMatrix*normal),normalize(view.xyz)));
+        vec4 view = modelViewMatrix * vec4(position, 1.000000);
+        gl_Position = projectionMatrix * view;
+        uvMirror = mirrorProjection * modelMatrix * vec4(position, 1.000000);
+        fresnel = 1.000000 - abs(dot(normalize(normalMatrix * normal), normalize(view.xyz)));
       }`,
       fragmentShader: `
       uniform sampler2D mirrorMap;
@@ -167,14 +189,14 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
       varying vec4 uvMirror;
       varying float fresnel;
       void main(){
-        vec2 st=uvMirror.xy/max(.001,uvMirror.w)*.5+.5;
-        vec2 d=min(st,1.-st);
+        vec2 st = uvMirror.xy / max(0.001000, uvMirror.w) * 0.500000 + 0.500000;
+        vec2 d = min(st, 1.000000 - st);
         // Slight blue-green double image of the front surface at an angle.
-        vec3 back=texture2D(mirrorMap,st).rgb;
-        vec3 front=texture2D(mirrorMap,st+vec2(.009,.0014)*fresnel).rgb;
-        vec3 c=mix(back*vec3(.858,.907,.883),front,.04+.48*pow(fresnel,5.));
-        float edge=smoothstep(.0,.007,min(d.x,3.65*d.y));
-        gl_FragColor=vec4(mix(vec3(.101,.116,.113),c*edge,power)+.0028,1.);
+        vec3 back = texture2D(mirrorMap, st).rgb;
+        vec3 front = texture2D(mirrorMap, st + vec2(0.009000, 0.001400) * fresnel).rgb;
+        vec3 c = mix(back * vec3(0.858000, 0.907000, 0.883000), front, 0.040000 + 0.480000 * pow(fresnel, 5.000000));
+        float edge = smoothstep(0.000000, 0.007000, min(d.x, 3.650000 * d.y));
+        gl_FragColor = vec4(mix(vec3(0.012000, 0.015000, 0.015000) * power, c * edge, power), 1.000000);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -185,15 +207,30 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
     right = new T.Vector3(),
     up = new T.Vector3()
   const ray = new T.Vector3(),
+    viewDir = new T.Vector3(),
     point = new T.Vector3()
   const axis = new T.Matrix4(),
     last = new T.Matrix4()
   let stale = true
   return function reflect(cam, dirty, lightweight) {
     stale ||= dirty
-    if (!mirror && (!cam.isPerspectiveCamera || lightweight)) {
+    if (cam.isPerspectiveCamera) {
+      eye.copy(cam.position)
+      orthoFlag.value = 0
+    } else {
+      orthoFlag.value = 1
+    }
+    if (!mirror && lightweight) {
       tint.value = 0
       return
+    }
+    if (!cam.isPerspectiveCamera) {
+      cam.getWorldDirection(viewDir)
+      // Skip strictly vertical 2D plan views while enabling 3D room oblique orthographic reflections.
+      if (Math.abs(viewDir.y) > 0.96) {
+        tint.value = 0
+        return
+      }
     }
     if (!group.visible) return
     group.updateWorldMatrix(true, true)
@@ -207,8 +244,14 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
     if (!stale && last.equals(axis) && tint.value) return
     normal.copy(face.normal).applyNormalMatrix(new T.Matrix3().getNormalMatrix(glass.matrixWorld))
     origin.copy(face.centre).applyMatrix4(glass.matrixWorld)
-    if (cam.isPerspectiveCamera) ray.copy(cam.position).sub(origin)
-    else cam.getWorldDirection(ray).multiplyScalar(-240)
+    if (cam.isPerspectiveCamera) {
+      ray.copy(cam.position).sub(origin)
+      orthoFlag.value = 0
+    } else {
+      // Use a far virtual eye along the 3D orthographic view direction for accurate parallel-ray reflections.
+      cam.getWorldDirection(ray).multiplyScalar(-180)
+      orthoFlag.value = 1
+    }
     const distance = ray.dot(normal)
     if (distance < 0.006) {
       tint.value = 0
@@ -217,7 +260,8 @@ function projectPlane({ scene, renderer, schedule, sun }, group, name, width, he
     last.copy(axis)
     stale = false
     tint.value = 1
-    eye.copy(cam.position)
+    if (cam.isPerspectiveCamera) eye.copy(cam.position)
+    else eye.copy(origin).add(ray)
     camera.position.copy(origin).add(ray.reflect(normal))
     normal.negate()
     right.set(0, 1, 0).cross(normal).normalize()

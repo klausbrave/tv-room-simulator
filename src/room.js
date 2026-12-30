@@ -10,8 +10,9 @@ import { rad, constrain } from './study.mjs'
 const base = import.meta.env.BASE_URL
 import { readPlan } from './planner.js'
 const params = new URLSearchParams(location.search)
+const savedCustomPlan = params.has('custom') ? readPlan() : null
 export const room = params.has('custom')
-  ? readPlan() || studio
+  ? savedCustomPlan || { ...studio, missingCustomPlan: true }
   : params.has('example')
     ? studio
     : config
@@ -111,6 +112,7 @@ function doorway(g, ceiling, near, far, bottom, top) {
 function shell() {
   const root = new T.Group(),
     ceiling = new T.Group()
+  const wallDepth = 0.14
   const lid = box(W, 0.08, D, 0xfffbef)
   lid.material.name = 'Ceiling'
   lid.position.set(W / 2, H + 0.04, D / 2)
@@ -128,21 +130,43 @@ function shell() {
       ...{ back: [0, 0, 0], right: [W, 0, 0], front: [W, 0, D], left: [0, 0, D] }[side],
     )
     g.rotation.y = rad * a
-    const panel = (l, r, b, t, color = 0xeee7d8, th = 0.1) => {
+    const panel = (l, r, b, t, color = 0xeee7d8, th = wallDepth, zCenter = -th / 2) => {
       if (t <= b || r <= l) return
       const m = box(r - l, t - b, th, color)
-      if (th === 0.1) m.material.name = 'Ivory painted plaster'
-      m.position.set((r + l) / 2, (b + t) / 2, -th / 2)
+      if (th === wallDepth) m.material.name = 'Ivory painted plaster'
+      m.position.set((r + l) / 2, (b + t) / 2, zCenter)
+      g.add(m)
+      return m
+    }
+    const trim = (
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      color,
+      round = 0.003,
+      matName = '',
+      rough = 0.52,
+      metal = 0,
+    ) => {
+      if (w <= 0 || h <= 0 || d <= 0) return
+      const m = box(w, h, d, color, Math.min(round, w * 0.45, h * 0.45, d * 0.45))
+      if (matName) m.material.name = matName
+      m.material.roughness = rough
+      m.material.metalness = metal
+      m.position.set(x, y, z)
       g.add(m)
       return m
     }
     const skirt = (l, r) => {
       if (r <= l + 0.02) return
       const m = box(r - l, 0.082, 0.014, 0xf7f2e7, 0.002)
-      m.position.set((l + r) / 2, 0.041, 0.0065)
+      m.position.set((l + r) / 2, 0.041, 0.0072)
       g.add(m)
     }
-    let prev = -0.05
+    let prev = -wallDepth * 0.5
     for (const { near, far, bottom = 0, top, type } of openings
       .filter((o) => o.side === side)
       .sort((a, b) => a.near - b.near)) {
@@ -153,17 +177,174 @@ function shell() {
       panel(near, far, top, H)
       if (type === 'portal') doorway(g, ceiling, near, far, bottom, top)
       if (type === 'window') {
-        const glass = panel(near, far, bottom, top, 0xaad6e6, 0.03)
+        const winW = far - near,
+          winH = top - bottom
+        const cx = (near + far) * 0.5,
+          cy = (bottom + top) * 0.5
+        // Inset plaster window reveal linings strictly inside the opening (zero z = 0 coplanarity!).
+        const revealTh = 0.014,
+          revealDepth = wallDepth - 0.006
+        trim(
+          near + revealTh * 0.5,
+          cy,
+          -wallDepth * 0.5,
+          revealTh,
+          winH,
+          revealDepth,
+          0xf6f0e4,
+          0.002,
+          'Hall joinery',
+          0.72,
+        )
+        trim(
+          far - revealTh * 0.5,
+          cy,
+          -wallDepth * 0.5,
+          revealTh,
+          winH,
+          revealDepth,
+          0xf6f0e4,
+          0.002,
+          'Hall joinery',
+          0.72,
+        )
+        trim(
+          cx,
+          top - revealTh * 0.5,
+          -wallDepth * 0.5,
+          Math.max(0.01, winW - revealTh * 2),
+          revealTh,
+          revealDepth,
+          0xf6f0e4,
+          0.002,
+          'Hall joinery',
+          0.72,
+        )
+
+        // Projecting bullnose window sill proud of z = 0 (or flush threshold for floor-length glazing).
+        const hasSill = bottom > 0.06
+        const sillH = hasSill ? 0.024 : 0.012
+        if (hasSill) {
+          trim(
+            cx,
+            bottom + sillH * 0.5,
+            -wallDepth * 0.5 + 0.016,
+            winW + 0.052,
+            sillH,
+            wallDepth + 0.036,
+            0xfaf5ea,
+            0.004,
+            'Hall joinery',
+            0.48,
+          )
+        } else {
+          trim(
+            cx,
+            bottom + sillH * 0.5,
+            -wallDepth * 0.5,
+            Math.max(0.01, winW - revealTh * 2),
+            sillH,
+            revealDepth,
+            0xd8d2c6,
+            0.002,
+            'Hall joinery',
+            0.62,
+          )
+        }
+
+        // Recessed powder-coated window frame & mullion set 82 mm back from z = 0 plaster plane.
+        const frameZ = -0.082,
+          frameDepth = 0.044,
+          stile = 0.034
+        const innerL = near + revealTh,
+          innerR = far - revealTh,
+          innerB = bottom + sillH,
+          innerT = top - revealTh
+        const innerW = Math.max(0.04, innerR - innerL),
+          innerH = Math.max(0.04, innerT - innerB),
+          innerCy = (innerB + innerT) * 0.5
+        trim(
+          innerL + stile * 0.5,
+          innerCy,
+          frameZ,
+          stile,
+          innerH,
+          frameDepth,
+          0x383a40,
+          0.0025,
+          'Anodised graphite',
+          0.44,
+          0.28,
+        )
+        trim(
+          innerR - stile * 0.5,
+          innerCy,
+          frameZ,
+          stile,
+          innerH,
+          frameDepth,
+          0x383a40,
+          0.0025,
+          'Anodised graphite',
+          0.44,
+          0.28,
+        )
+        trim(
+          cx,
+          innerT - stile * 0.5,
+          frameZ,
+          Math.max(0.01, innerW - stile * 2),
+          stile,
+          frameDepth,
+          0x383a40,
+          0.0025,
+          'Anodised graphite',
+          0.44,
+          0.28,
+        )
+        trim(
+          cx,
+          innerB + stile * 0.5,
+          frameZ,
+          Math.max(0.01, innerW - stile * 2),
+          stile,
+          frameDepth,
+          0x383a40,
+          0.0025,
+          'Anodised graphite',
+          0.44,
+          0.28,
+        )
+        if (innerW > 0.92) {
+          trim(
+            cx,
+            innerCy,
+            frameZ,
+            0.03,
+            Math.max(0.02, innerH - stile * 2),
+            frameDepth * 0.92,
+            0x383a40,
+            0.0025,
+            'Anodised graphite',
+            0.44,
+            0.28,
+          )
+        }
+
+        // Recessed glazing pane inside frame rebate.
+        const glassW = Math.max(0.02, innerW - stile * 2),
+          glassH = Math.max(0.02, innerH - stile * 2)
+        const glass = box(glassW, glassH, 0.012, 0xaad6e6)
         glass.material.name = 'Window glass'
         glass.castShadow = false
         glass.material.transparent = true
         glass.material.opacity = 0.46
-        for (const u of [near, (near + far) / 2, far])
-          panel(u - 0.02, u + 0.02, bottom, top, 0x444348, 0.07)
+        glass.position.set(cx, innerCy, frameZ)
+        g.add(glass)
       }
       prev = far
     }
-    panel(prev, len + 0.05, 0, H)
+    panel(prev, len + wallDepth * 0.5, 0, H)
     skirt(Math.max(0, prev), len)
     root.add(g)
   }
@@ -242,12 +423,17 @@ export async function loadRoom() {
       const g = ref ? refs[ref.id].clone() : new T.Group()
       g.userData = { id: item.id }
       if (ref) g.scale.set(item.w / ref.w, item.h / ref.h, item.d / ref.d)
-      else if (room === studio && item.id === 'table') g.add(coffeeTable(item))
+      else if ((room === studio || room.id === studio.id) && item.id === 'table')
+        g.add(coffeeTable(item))
       else {
         const shape = item.glb
           ? await load(item.glb)
           : box(item.w, item.h, item.d, item.color || '#ba9873', 0.025)
-        if (!item.glb) shape.position.y = item.h / 2
+        if (!item.glb) {
+          shape.position.y = item.h / 2
+          shape.material.name = item.seat ? 'Woven linen' : 'Oiled walnut'
+          shape.material.roughness = item.seat ? 0.88 : 0.48
+        }
         g.add(shape)
       }
       constrain(item, W, D)

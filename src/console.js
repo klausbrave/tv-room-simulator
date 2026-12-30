@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import screens from './screens.json' with { type: 'json' }
 import { screenFrame, rad, vec } from './study.mjs'
 import { mountBearing, mountShape } from './mount.js'
+import { panelOpticsFor } from './photometry.mjs'
 
 // Align the existing oak scan to individual boards. The grain runs along
 // each reed and across the entire width of the worktop.
@@ -453,17 +454,18 @@ function coatedPanel(root, wall, coating) {
         '#include <opaque_fragment>',
         `
      {
-       vec3 eyeRay=isOrthographic?-vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z):
-           normalize(roomPos-(simulate?viewerEye:cameraPosition));
-       vec3 n=coating.xyz;
-       float edge=pow(1.-clamp(dot(-eyeRay,n),0.,1.),4.);
-       float light=simulate?skyExposure:1.;
-       float sky=smoothstep(-.38,.46,reflect(eyeRay,n).y);
-       // Faint grazing reflection of the sky and room. Deliberately weaker
-       // than the separate directional window and solar-disc contributions.
-       vec3 fill=mix(vec3(.18,.137,.11),vec3(.42,.48,.54),sky);
-       float reflectivity=(.007+.14*edge)*(1.-.66*coating.w);
-       outgoingLight+=reflectivity*fill*(.18+.82*light);
+       // Fallback environment sheen only when planar reflection is inactive (e.g. Light quality mode),
+       // strictly gated by real sky/lamp flux so dark cinema mode reaches true 0.0 black.
+       vec3 eyeRay = isOrthographic
+         ? normalize(-vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z))
+         : normalize(roomPos - cameraPosition);
+       vec3 n = coating.xyz;
+       float cTheta = clamp(dot(-eyeRay, n), 0.000000, 1.000000);
+       float fres = panelActiveR0 + (1.000000 - panelActiveR0) * pow(1.000000 - cTheta, 5.000000);
+       float ambientGate = clamp(skyExposure * openFraction + 0.180000 * roomLampFlux, 0.000000, 1.000000);
+       float sky = smoothstep(-0.380000, 0.460000, reflect(eyeRay, n).y);
+       vec3 fill = mix(vec3(0.140000, 0.110000, 0.090000), vec3(0.360000, 0.420000, 0.480000), sky);
+       outgoingLight += fill * fres * (1.000000 - 0.550000 * panelActiveHaze) * ambientGate * 0.350000;
      }
      #include <opaque_fragment>`,
       )
@@ -520,11 +522,14 @@ function chassis(parts, sp, wall, feet, cabinetWidth) {
     )
   } else {
     // Source data specifies the outer footprint. Represent a wide stance by
-    // two feet and a compact stance by a centre plate, without modelling a
-    // proprietary attachment mechanism.
+    // two feet and a compact stance by a centre plate. When a large 85"-98"
+    // panel sits on a narrower console, automatically shift twin legs into
+    // their narrow-console mounting slots so feet never float in mid-air.
     const twin = W / w > 0.49
-    const foot = twin ? Math.min(0.042, W * 0.066) : W
-    const x = (W - foot) * 0.5
+    const maxCabinetSpan = Math.max(0.38, (cabinetWidth || 1.6) - 0.076)
+    const effectiveW = twin && W > maxCabinetSpan ? maxCabinetSpan : W
+    const foot = twin ? Math.min(0.042, W * 0.066) : effectiveW
+    const x = (effectiveW - foot) * 0.5
     feet.value.set((x * 1.6) / cabinetWidth, (foot * 0.8) / cabinetWidth, D * 0.5)
     for (const p of twin ? [-x, x] : [0]) {
       const neck = twin ? foot * 0.74 : W * 0.55
@@ -614,7 +619,8 @@ export function dressConsole({ sets }) {
     fitShelves()
     const face = screenFrame(s)
     fitArm(s, sp, face)
-    const frost = sp.series === 'S95H' ? 1 : sp.panelFinish?.includes('satin') ? 0.38 : 0
+    const optics = panelOpticsFor(s.panelClass ? { ...sp, panelClass: s.panelClass } : sp)
+    const frost = optics.haze
     coating.value.set(...face.normal, frost)
     const key = [sp.w, sp.h, sp.lift, sp.footWidth, sp.footDepth, sp.vesa, s.cabinet].join('|')
     if (last === key) return
