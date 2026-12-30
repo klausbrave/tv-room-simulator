@@ -125,11 +125,15 @@ export function placementTools({
           : '1° steps · Hold Shift for 5°'
       const offset = bounds.incidence
       const atLimit = Math.abs(s.swivel) === swivelLimit || Math.abs(s.tvTilt) === tiltLimit
+      const torqueText =
+        Number.isFinite(bounds.torqueNm) && bounds.torqueNm > 0.5
+          ? ' · ' + (bounds.torqueWarning ? '⚠ ' : '') + Math.round(bounds.torqueNm) + ' N·m'
+          : ''
       const suffix =
         atLimit && offset > 1
-          ? 'Travel limit'
+          ? 'Travel limit' + torqueText
           : s.swivel || s.tvTilt
-            ? '≈ ' + units.length(bounds.toFace, 1) + ' from wall'
+            ? '≈ ' + units.length(bounds.toFace, 1) + ' from wall' + torqueText
             : 'Drag or tap'
       return offset.toFixed(1) + '° off centre · ' + suffix
     }
@@ -146,7 +150,9 @@ export function placementTools({
     if (locked) return locked
     return mount
       ? 'Drag to slide or lift · Tap for steps'
-      : 'Drag either handle · Tap Rotate for 90°'
+      : document.body.dataset.view === '2d'
+        ? 'Drag item on plan or handles · Tap Rotate for 90°'
+        : 'Drag either handle · Tap Rotate for 90°'
   }
 
   function update(s, name, eligible) {
@@ -222,7 +228,10 @@ export function placementTools({
       handles.move.title = locked
     }
     $('handleTip').textContent = tip(s, p, locked, bounds)
-    $('handleTip').classList.toggle('locked', !aiming && fixed && !expanded && !current)
+    $('handleTip').classList.toggle(
+      'locked',
+      (!aiming && fixed && !expanded && !current) || Boolean(aiming && bounds?.torqueWarning),
+    )
   }
 
   function place(bounds, width, height, axis) {

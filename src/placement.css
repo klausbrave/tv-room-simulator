@@ -2,11 +2,11 @@
 #itemTools {
   position: absolute;
   z-index: 4;
-  width: min(240px, calc(100% - 16px));
-  padding: 4px 7px 6px;
+  width: min(246px, calc(100% - 16px));
+  padding: 5px 8px 7px;
   background: #fffffffa;
   color: var(--ink);
-  border: 1px solid #c6ceeb;
+  border: 1px solid #7d8aa6;
   border-radius: 15px;
   box-shadow:
     0 8px 25px #0a194526,
@@ -24,7 +24,7 @@
 #toolDock {
   padding: 5px 9px;
   background: #f2f4fb;
-  border-top: 1px solid #d9dff4;
+  border-top: 1px solid var(--rule);
   flex: none;
 }
 #toolDock #itemTools {
@@ -46,7 +46,7 @@
   body:has(> #toolDock > #itemTools:not([hidden])) {
     /* Reserve the same canvas height as the closed layout, avoiding
        an apparent zoom when the handles are opened or enlarged. */
-    grid-template-rows: 96px clamp(246px, 100dvh - 467px, 44dvh) auto 61px minmax(310px, 1fr);
+    grid-template-rows: auto clamp(246px, 100dvh - 467px, 44dvh) auto auto minmax(310px, 1fr);
   }
   body:has(> #toolDock > #itemTools:not([hidden])) #panel {
     grid-row: 5;
@@ -75,9 +75,9 @@
   font-size: 12px;
   font-weight: 750;
   letter-spacing: -0.02em;
-  color: #223750;
+  color: #1f334b;
   background: #f0f3f9;
-  border: 1px solid transparent;
+  border: 1px solid #8693ae;
   border-radius: 9px;
   box-shadow: none;
   padding: 5px 7px;
@@ -88,6 +88,7 @@
 :is(#space, #toolDock) #itemTools button[aria-expanded='true'] {
   color: #213dbb;
   background: #e3e9ff;
+  border-color: #5b72d6;
 }
 :is(#space, #toolDock) #itemTools svg {
   width: 16px;
@@ -103,7 +104,7 @@
   gap: 5px;
 }
 .itemHeading {
-  margin: 0 0 3px 5px;
+  margin: 0 0 4px 5px;
 }
 .itemHeading strong {
   flex: 1;
@@ -114,9 +115,10 @@
 }
 :is(#space, #toolDock) #itemTools .itemHeading button {
   min-height: 28px;
-  padding: 3px 5px;
-  color: #344cbd;
+  padding: 3px 6px;
+  color: #2c44b8;
   background: transparent;
+  border-color: #8693ae;
 }
 :is(#space, #toolDock) #itemTools .itemHeading button:hover {
   background: #eff2fe;
@@ -136,6 +138,7 @@
   cursor: move;
   color: white;
   background: var(--accent);
+  border-color: var(--accent);
   min-width: 75px;
 }
 :is(#space, #toolDock) #itemTools.mounted #moveGrip {
@@ -168,7 +171,7 @@
   margin: 0;
 }
 #handleTip {
-  color: #51627e;
+  color: #465670;
   font-size: 11px;
   text-align: center;
   margin-top: 4px;
@@ -183,6 +186,7 @@
 :is(#space, #toolDock) #itemTools #aimMount[aria-pressed='true'],
 :is(#space, #toolDock) #itemTools #swivelGrip {
   background: var(--accent);
+  border-color: var(--accent);
   color: white;
 }
 #aimShortcuts {
@@ -202,7 +206,7 @@
 }
 #aimLine small {
   display: block;
-  color: #52627c;
+  color: var(--soft);
   font-weight: 500;
   font-size: 12px;
   line-height: 1.45;
@@ -231,13 +235,52 @@
 }
 @media (pointer: coarse) {
   :is(#space, #toolDock) #itemTools #aimShortcuts button {
-    min-height: 37px;
+    min-height: 38px;
   }
   :is(#space, #toolDock) #itemTools button {
     min-height: 42px;
   }
   :is(#space, #toolDock) #itemTools .itemHeading button {
-    min-height: 32px;
+    min-height: 34px;
     min-width: 36px;
   }
+}
+body[data-cinema='dark'] #toolDock {
+  background: #141923;
+  border-top-color: #3a4459;
+}
+body[data-cinema='dark'] #itemTools {
+  background: #1a202cf5;
+  color: #e8ecf4;
+  border-color: #6e7d99;
+  box-shadow: 0 10px 28px #00000066;
+}
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools button {
+  background: #232b3b;
+  color: #dce3f2;
+  border-color: #6c7c99;
+}
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools button:hover,
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools button[aria-expanded='true'] {
+  background: #2d3954;
+  color: #9db0ff;
+  border-color: #7c93ff;
+}
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools #moveGrip,
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools #aimMount[aria-pressed='true'],
+body[data-cinema='dark'] :is(#space, #toolDock) #itemTools #swivelGrip {
+  background: #4662eb;
+  border-color: #6f86ff;
+  color: #ffffff;
+}
+body[data-cinema='dark'] #handleTip {
+  color: #a6b2c8;
+}
+body[data-cinema='dark'] #itemTools #handleTip.locked {
+  color: #ffb07a;
+}
+body[data-cinema='dark'] #aimLine button {
+  background: #25304a;
+  color: #9eb2ff;
+  border-color: #556588;
 }

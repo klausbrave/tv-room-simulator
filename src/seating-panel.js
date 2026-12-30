@@ -17,9 +17,11 @@ import {
 import { clamp, constrain, sight } from './study.mjs'
 import { units } from './units.js'
 import { lengthSlider } from './unit-controls.js'
+
 const $ = (id) => document.getElementById(id)
 const all = (selector) => [...document.querySelectorAll(selector)]
 const dims = { pieceWidth: 'w', pieceDepth: 'd', pieceHeight: 'h', pieceCushion: 'cushion' }
+const postureLabels = { upright: 'Upright', lounging: 'Lounging', reclined: 'Reclined' }
 
 export function bindSeating({ state, act, chairIds, label, view, tab, focus, screen, W, D }) {
   const limits = (p, key) => sizeLimits(p, W, D)[key]
@@ -32,6 +34,58 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
     act(() => sit(state(), id, slot))
     view('reset')
   }
+
+  // Ensure Priority (★ Primary / Guest) and Posture (Upright / Lounging / Reclined)
+  // controls exist inside #personControls even if index.html is minimal.
+  const personControls = $('personControls')
+  if (personControls && !$('personRoleControls')) {
+    const roleBox = document.createElement('div')
+    roleBox.id = 'personRoleControls'
+    roleBox.innerHTML = `
+      <div class="row roleRow">
+        <span>Seat priority</span>
+        <button type="button" id="personPriority" aria-pressed="false" title="Prioritise this seat when matching TV height and ranking wall options">☆ Guest seat</button>
+      </div>
+      <div class="postureGroup">
+        <span class="postureLabel">Posture</span>
+        <div class="seg" id="personPosture" role="group" aria-label="Seated posture">
+          <button type="button" data-posture="upright" aria-pressed="true">Upright</button>
+          <button type="button" data-posture="lounging" aria-pressed="false">Lounging</button>
+          <button type="button" data-posture="reclined" aria-pressed="false">Reclined</button>
+        </div>
+      </div>`
+    const firstSlider = personControls.querySelector('.slider')
+    if (firstSlider) personControls.insertBefore(roleBox, firstSlider)
+    else personControls.prepend(roleBox)
+  }
+
+  const priorityBtn = $('personPriority')
+  if (priorityBtn) {
+    priorityBtn.onclick = () => {
+      if (!current()) return
+      act(() => {
+        const v = current()
+        if (v) v.primary = !v.primary
+      })
+    }
+  }
+
+  for (const btn of all('#personPosture [data-posture]')) {
+    btn.onclick = () => {
+      if (!current()) return
+      const nextPosture = btn.dataset.posture
+      act(() => {
+        const s = state(),
+          v = current()
+        if (!v) return
+        v.posture = nextPosture
+        delete v.eye
+        useSeat(s, v.sofa, v.seat)
+      })
+      view('reset')
+    }
+  }
+
   $('personSeat').onchange = (e) => chooseSeat(e.target.value, 0)
   $('movePerson').onchange = (e) => {
     if (!e.target.value || !current()) return
@@ -64,7 +118,8 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
         const existing = s.people.find((p) => p.profile === profile)
         if (existing) continue
         if (seatCount(s.points[s.sofa]) > 1) s.seat = index ? -1 : 1
-        addViewer(s, profile, chairIds())
+        const added = addViewer(s, profile, chairIds())
+        if (added && index === 0 && !s.people.some((p) => p.primary)) added.primary = true
       }
     })
   for (const b of all('[data-profile]'))
@@ -160,6 +215,15 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
       const name = profiles[viewer.profile].name
       $('who').textContent = name
       $('seePerson').textContent = 'See ' + name + '’s view'
+      const isPrimary = Boolean(viewer.primary)
+      const posture = viewer.posture || 'upright'
+      if ($('personPriority')) {
+        $('personPriority').setAttribute('aria-pressed', String(isPrimary))
+        $('personPriority').textContent = isPrimary ? '★ Primary seat' : '☆ Guest seat'
+      }
+      for (const b of all('#personPosture [data-posture]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.posture === posture))
+      }
       const height = viewer.height / 100
       $('personEyeVal').textContent = lengthSlider($('personEye'), s.eye, units.length(s.eye))
       $('personHeightVal').textContent = lengthSlider(
@@ -169,8 +233,10 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
       )
       $('eyeNote').textContent =
         viewer.eye != null
-          ? 'Custom eye height. Change standing height to estimate again.'
-          : 'Estimated from stature and seat height. Adjust to the measured floor-to-eye height.'
+          ? 'Custom eye height. Change standing height or posture to estimate again.'
+          : 'Biomechanical estimate (' +
+            (postureLabels[posture] || 'Upright').toLowerCase() +
+            ', foam compression included).'
     }
     const rows = s.people.map((p) => {
       const sofa = s.points[p.sofa]
@@ -180,24 +246,28 @@ export function bindSeating({ state, act, chairIds, label, view, tab, focus, scr
         s.points.tv,
         screen(),
       )
+      const posture = p.posture && p.posture !== 'upright' ? ' · ' + postureLabels[p.posture] : ''
+      const star = p.primary ? '★ ' : ''
       return [
         p.sofa,
         p.seat,
-        profiles[p.profile].name,
-        selection(p.sofa, p.seat),
+        star + profiles[p.profile].name,
+        selection(p.sofa, p.seat) + posture,
         m.behind ? 'Behind TV' : m.fov.toFixed(1) + '°',
         p === viewer,
+        Boolean(p.primary),
       ]
     })
     const next = JSON.stringify(rows)
     if (viewerKey !== next) {
       viewerKey = next
       $('viewerList').replaceChildren(
-        ...rows.map(([id, seat, name, position, angle, selected]) => {
+        ...rows.map(([id, seat, name, position, angle, selected, isPrimary]) => {
           const b = document.createElement('button'),
             sub = document.createElement('span'),
             a = document.createElement('b')
           b.setAttribute('aria-pressed', String(selected))
+          if (isPrimary) b.classList.add('isPrimary')
           a.textContent = angle
           sub.textContent = position
           b.append(name, sub, a)

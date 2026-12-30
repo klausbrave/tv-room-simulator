@@ -15,8 +15,14 @@
       property="og:description"
       content="Try different TV sizes and walls, move your sofas and check the view and window glare from every seat. Free and open source."
     />
-    <meta property="og:image" content="https://tv-room-simulator.hackhumanity.workers.dev/preview.jpg" />
-    <meta property="og:image:alt" content="A TV on a timber console facing sofas in a sunlit 3D lounge" />
+    <meta
+      property="og:image"
+      content="https://tv-room-simulator.hackhumanity.workers.dev/preview.jpg"
+    />
+    <meta
+      property="og:image:alt"
+      content="A TV on a timber console facing sofas in a sunlit 3D lounge"
+    />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/screen.svg" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -30,13 +36,32 @@
         <button data-mode="3d"><i data-lucide="box"></i>3D room</button
         ><button data-mode="2d"><i data-lucide="scan"></i>Floor plan</button
         ><button data-mode="seat"><i data-lucide="sofa"></i>Sofa view</button
-        ><button data-mode="walk" title="Walk through the room (WASD)"><i data-lucide="footprints"></i>Walk</button>
+        ><button data-mode="walk" title="Walk through the room (WASD)">
+          <i data-lucide="footprints"></i>Walk
+        </button>
       </nav>
       <div class="actions">
         <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
         <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+        <button
+          id="share"
+          type="button"
+          title="Copy shareable room &amp; layout link"
+          aria-label="Share link"
+        >
+          <i data-lucide="share-2"></i><span>Share</span>
+        </button>
         <button id="save" title="Save or open a layout">
           <i data-lucide="folder-open"></i><span>Layouts</span>
+        </button>
+        <button
+          id="cinemaTheme"
+          type="button"
+          title="Cinema dark UI theme (Auto / Dark / Light)"
+          aria-label="Cinema dark theme"
+          aria-pressed="false"
+        >
+          <i data-lucide="moon"></i>
         </button>
         <label class="unitChoice" title="Measurement units. TV sizes stay in inches.">
           <i data-lucide="ruler"></i>
@@ -64,60 +89,171 @@
       </div>
     </header>
     <main id="space">
+      <div id="customMissingBanner" hidden role="alert">
+        <span
+          >This <code>?custom</code> link references a local room draft not stored in this browser —
+          showing the 4.40 × 3.80 m studio template instead. Use <b>Share</b> to create a portable
+          <code>#s=</code> link.</span
+        >
+        <div>
+          <button type="button" id="bannerBuildRoom">Build my room</button>
+          <button type="button" id="bannerDismiss" aria-label="Dismiss notice">✕</button>
+        </div>
+      </div>
+      <div id="shareToast" hidden role="status" aria-live="polite"></div>
       <div id="tour" hidden>
-        <label id="tourViews"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/><rect x="2" y="12" width="6" height="6" rx="1"/><rect x="12" y="12" width="6" height="6" rx="1"/></svg>
-        <select aria-label="Walkthrough position" id="tourSpot">
-          <option value="interior">Lounge</option>
-          <option value="window">North window</option>
-          <option value="corner">Across the room</option>
-          <option value="deck">Deck doors</option>
-          <option value="television">TV wall</option>
-          <option value="mirror">Mirror</option>
-          <option value="desk">Desk</option>
-          <option value="lamp">Reading lamp</option>
-          <option value="tea">Side table</option>
-          <option value="hearth">Sofa corner</option>
-          <option value="cushions">Channel sofa</option>
-          <option value="settee">Rolled arms</option>
-          <option value="doors">Kitchen doors</option>
-          <option value="glass">Glass blocks</option>
-          <option value="shelves">Bookcase</option>
-          <option value="rugs">Rugs</option>
-        </select></label>
+        <label id="tourViews"
+          ><svg
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <rect x="2" y="2" width="6" height="6" rx="1" />
+            <rect x="12" y="2" width="6" height="6" rx="1" />
+            <rect x="2" y="12" width="6" height="6" rx="1" />
+            <rect x="12" y="12" width="6" height="6" rx="1" />
+          </svg>
+          <select aria-label="Walkthrough position" id="tourSpot">
+            <option value="interior">Lounge</option>
+            <option value="window">North window</option>
+            <option value="corner">Across the room</option>
+            <option value="deck">Deck doors</option>
+            <option value="television">TV wall</option>
+            <option value="mirror">Mirror</option>
+            <option value="desk">Desk</option>
+            <option value="lamp">Reading lamp</option>
+            <option value="tea">Side table</option>
+            <option value="hearth">Sofa corner</option>
+            <option value="cushions">Channel sofa</option>
+            <option value="settee">Rolled arms</option>
+            <option value="doors">Kitchen doors</option>
+            <option value="glass">Glass blocks</option>
+            <option value="shelves">Bookcase</option>
+            <option value="rugs">Rugs</option>
+          </select></label
+        >
         <button id="tourDoors" type="button" hidden>
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-            <path d="M3 21V3h18v18M12 3v18M1 21h22M6 6v6h3V6zm9 0v6h3V6zM8 15h1m6 0h1"/>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          >
+            <path d="M3 21V3h18v18M12 3v18M1 21h22M6 6v6h3V6zm9 0v6h3V6zM8 15h1m6 0h1" />
           </svg>
           <strong id="doorAction">Open both doors</strong>
         </button>
         <button id="tourTV">Show TV</button>
-        <button id="tourBooks" aria-label="Bookshelf" title="Browse the books"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="4" height="14" rx=".6"/><rect x="6.5" y="3" width="4" height="14" rx=".6"/><path d="m11.3 4 3.6-1 3.4 13-3.7 1zM2 6h4M7 14h3"/></svg><span>Books</span></button>
-        <button id="tourSettings" aria-label="Light and detail" aria-expanded="false" aria-controls="roomPhoto" title="Light and detail"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"><circle cx="10" cy="10" r="4"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.7 3.7l1.4 1.4m9.8 9.8 1.4 1.4M16.3 3.7l-1.4 1.4m-9.8 9.8-1.4 1.4"/></svg><span>Light &amp; detail</span></button>
+        <button id="tourBooks" aria-label="Bookshelf" title="Browse the books">
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <rect x="2" y="3" width="4" height="14" rx=".6" />
+            <rect x="6.5" y="3" width="4" height="14" rx=".6" />
+            <path d="m11.3 4 3.6-1 3.4 13-3.7 1zM2 6h4M7 14h3" /></svg
+          ><span>Books</span>
+        </button>
+        <button
+          id="tourSettings"
+          aria-label="Light and detail"
+          aria-expanded="false"
+          aria-controls="roomPhoto"
+          title="Light and detail"
+        >
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="1.6"
+          >
+            <circle cx="10" cy="10" r="4" />
+            <path
+              d="M10 1v2m0 14v2M1 10h2m14 0h2M3.7 3.7l1.4 1.4m9.8 9.8 1.4 1.4M16.3 3.7l-1.4 1.4m-9.8 9.8-1.4 1.4"
+            /></svg
+          ><span>Light &amp; detail</span>
+        </button>
         <button id="tourExit">Exit</button>
         <section id="roomPhoto" hidden aria-label="Walkthrough settings">
-          <div class="photoTitle"><strong>Light &amp; detail</strong><button id="photoDone" aria-label="Close settings">✕</button></div>
-          <label>Daylight<select id="tourLight"><option value="studio">Late sun · illustrative</option><option value="solar">Local sun path</option></select></label>
-          <div id="tourClock" hidden>
-            <label for="tourMinutes"><span id="tourPlace"></span><output id="tourLocal"></output></label>
-            <input type="range" min="0" max="1439" step="1" id="tourMinutes" value="810" aria-label="Local time of day" />
-            <div class="hours"><button data-minute="480">8 am</button><button data-minute="720">Noon</button><button data-minute="1020">5 pm</button><button data-minute="1380">11 pm</button></div>
+          <div class="photoTitle">
+            <strong>Light &amp; detail</strong
+            ><button id="photoDone" aria-label="Close settings">✕</button>
           </div>
-          <label>Shades<select id="tourShades"><option value="room">As arranged</option><option value="100">Fully open</option><option value="50">Half open</option><option value="0">Closed</option></select></label>
+          <label
+            >Daylight<select id="tourLight">
+              <option value="studio">Late sun · illustrative</option>
+              <option value="solar">Local sun path</option>
+            </select></label
+          >
+          <div id="tourClock" hidden>
+            <label for="tourMinutes"
+              ><span id="tourPlace"></span><output id="tourLocal"></output
+            ></label>
+            <input
+              type="range"
+              min="0"
+              max="1439"
+              step="1"
+              id="tourMinutes"
+              value="810"
+              aria-label="Local time of day"
+            />
+            <div class="hours">
+              <button data-minute="480">8 am</button><button data-minute="720">Noon</button
+              ><button data-minute="1020">5 pm</button><button data-minute="1380">11 pm</button>
+            </div>
+          </div>
+          <label
+            >Shades<select id="tourShades">
+              <option value="room">As arranged</option>
+              <option value="100">Fully open</option>
+              <option value="50">Half open</option>
+              <option value="0">Closed</option>
+            </select></label
+          >
           <label>TV picture<input type="checkbox" id="tourPicture" checked /></label>
           <div data-brightness="tourBrightness"></div>
           <label>Room lights<input type="checkbox" id="tourBulbs" checked /></label>
-          <label>Reflected light <kbd>G</kbd><input type="checkbox" id="tourBounce" checked /></label>
+          <label
+            >Reflected light <kbd>G</kbd><input type="checkbox" id="tourBounce" checked
+          /></label>
           <label>Tabletop styling<input type="checkbox" id="tourStyle" checked /></label>
-          <label>Resolution<select id="tourQuality"><option value="balanced">Balanced</option><option value="native">Native</option><option value="light">Light</option></select></label>
+          <label
+            >Resolution<select id="tourQuality">
+              <option value="balanced">Balanced</option>
+              <option value="native">Native</option>
+              <option value="light">Light</option>
+            </select></label
+          >
           <div id="tourPixels"></div>
         </section>
       </div>
       <canvas
         id="stageGL"
         tabindex="0"
-        aria-label="Drag to orbit in 3D, pan in plan or look around in Walk. Select an item to reveal its move and rotate handles. W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Escape finishes editing or returns from Walk."
+        aria-label="Drag to orbit in 3D, pan or move a selected item in Floor plan, or look around in Walk. W forward, S back, A left, D right, Q down, E up. Hold Shift for speed. Escape finishes editing or returns from Walk."
       ></canvas>
-      <svg id="guides" xmlns="http://www.w3.org/2000/svg"></svg>
+      <svg id="guides" xmlns="http://www.w3.org/2000/svg">
+        <g id="guidesStatic"></g>
+        <g id="guidesPins"></g>
+      </svg>
       <div id="roomCompass" role="img" aria-label="Room orientation">
         <svg viewBox="-32 -32 64 64" aria-hidden="true">
           <circle r="27.5" fill="none" stroke="#9aabbd" stroke-width="3" stroke-dasharray="1 9.8" />
@@ -126,9 +262,12 @@
             <path fill="#76869a" d="M0 16 5 0 0-2-5 0Z" />
           </g>
           <g id="dialLetters" text-anchor="middle" font-size="10" font-weight="800">
-            <text fill="#ad381e">N</text><text>E</text><text>S</text><text>W</text>
+            <text fill="#ad381e">N</text>
+            <text>E</text>
+            <text>S</text>
+            <text>W</text>
           </g>
-          <circle id="dialSun" r="3" stroke="#fff" stroke-width="1.2" fill="#f3a11c"/>
+          <circle id="dialSun" r="3" stroke="#fff" stroke-width="1.2" fill="#f3a11c" />
         </svg>
         <span id="dialBearing"></span>
       </div>
@@ -143,22 +282,59 @@
       <section id="itemTools" hidden aria-labelledby="itemName">
         <div class="itemHeading">
           <strong id="itemName"></strong>
-          <button id="aimMount" hidden aria-pressed="false" title="Swivel or tilt the screen">Aim TV</button>
+          <button id="aimMount" hidden aria-pressed="false" title="Swivel or tilt the screen">
+            Aim TV
+          </button>
           <button id="itemInspect">Inspect</button>
-          <button id="itemDone" aria-label="Done editing" title="Done (Esc)"><i data-lucide="check"></i></button>
+          <button id="itemDone" aria-label="Done editing" title="Done (Esc)">
+            <i data-lucide="check"></i>
+          </button>
         </div>
         <div class="itemHandles">
-          <button id="moveGrip" aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip">
+          <button
+            id="moveGrip"
+            aria-controls="itemSteps"
+            aria-expanded="false"
+            aria-describedby="handleTip"
+          >
             <i data-lucide="move"></i><i data-lucide="move-horizontal"></i><span>Move</span>
           </button>
-          <button id="grip" aria-describedby="handleTip" title="Drag left or right to rotate. Click to turn 90°.">
+          <button
+            id="grip"
+            aria-describedby="handleTip"
+            title="Drag left or right to rotate. Click to turn 90°."
+          >
             <i data-lucide="rotate-cw"></i>Rotate <output id="turnAngle"></output>
           </button>
-          <button id="liftGrip" aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag up or down to set the TV centre height. Click for fine adjustments.">
+          <button
+            id="liftGrip"
+            aria-controls="itemSteps"
+            aria-expanded="false"
+            aria-describedby="handleTip"
+            title="Drag up or down to set the TV centre height. Click for fine adjustments."
+          >
             <i data-lucide="move-vertical"></i>Height <output id="liftValue"></output>
           </button>
-          <button id="swivelGrip" hidden aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag left or right as you face the screen. Tap for steps.">Swivel <output id="swivelValue"></output></button>
-          <button id="tiltGrip" hidden aria-controls="itemSteps" aria-expanded="false" aria-describedby="handleTip" title="Drag up or down to tilt the screen. Tap for steps.">Tilt <output id="tiltValue"></output></button>
+          <button
+            id="swivelGrip"
+            hidden
+            aria-controls="itemSteps"
+            aria-expanded="false"
+            aria-describedby="handleTip"
+            title="Drag left or right as you face the screen. Tap for steps."
+          >
+            Swivel <output id="swivelValue"></output>
+          </button>
+          <button
+            id="tiltGrip"
+            hidden
+            aria-controls="itemSteps"
+            aria-expanded="false"
+            aria-describedby="handleTip"
+            title="Drag up or down to tilt the screen. Tap for steps."
+          >
+            Tilt <output id="tiltValue"></output>
+          </button>
         </div>
         <div id="itemSteps" hidden>
           <button data-step="left" aria-label="Move left"><span>←</span></button>
@@ -167,8 +343,15 @@
           <button data-step="right" aria-label="Move right"><span>→</span></button>
         </div>
         <div id="aimShortcuts" hidden>
-          <button id="faceViewer" title="Point the TV at the selected seat within the modelled range">Face seat</button>
-          <button id="flatMount" title="Reset both angles and fold the arm back">Reset angles</button>
+          <button
+            id="faceViewer"
+            title="Point the TV at the selected seat within the modelled range"
+          >
+            Face seat
+          </button>
+          <button id="flatMount" title="Reset both angles and fold the arm back">
+            Reset angles
+          </button>
         </div>
         <div id="handleTip"></div>
       </section>
@@ -199,7 +382,9 @@
             stroke-width="2.2"
             stroke-linejoin="round"
           >
-            <path d="M2 3h6v21H2zm8 3h5v18h-5zm7-1 5-1 6 19-5 1zM0 26h31M2 8h6m2 11h5m8 0 3-1" /></svg
+            <path
+              d="M2 3h6v21H2zm8 3h5v18h-5zm7-1 5-1 6 19-5 1zM0 26h31M2 8h6m2 11h5m8 0 3-1"
+            /></svg
           ><span>Bookshelf</span>
         </button>
         <button id="reset" aria-label="Reset layout" title="Reset this layout">
@@ -208,10 +393,28 @@
       </div>
       <div id="stageOptions">
         <button id="enterTour" hidden title="Full-screen room views">Views</button>
-        <button id="mouseLook" title="Turn with the mouse without dragging. Esc releases the pointer." hidden>Mouse look</button>
+        <button
+          id="mouseLook"
+          title="Turn with the mouse without dragging. Esc releases the pointer."
+          hidden
+        >
+          Mouse look
+        </button>
         <button id="backRoom" hidden>Back to room</button>
         <button id="lines" title="Show sightlines" aria-label="Sightlines">
           <i data-lucide="view"></i><span>Sightlines</span>
+        </button>
+        <button
+          id="sofaFov"
+          type="button"
+          hidden
+          aria-pressed="false"
+          aria-label="Natural 55° vs Wide 74° sofa field of view"
+          title="Toggle natural human 55° view vs wide 74° room context"
+        >
+          <span data-fov-opt="wide" class="active">Wide 74°</span>
+          <span aria-hidden="true">·</span>
+          <span data-fov-opt="natural">Natural 55°</span>
         </button>
         <button id="look" hidden>Look straight</button><button id="versus" hidden>Compare</button>
       </div>
@@ -249,21 +452,76 @@
     <div id="toolDock"></div>
     <div id="readings"></div>
     <aside id="panel">
-      <div id="tabs">
-        <button data-tab="setup"><i data-lucide="monitor"></i>TV</button
-        ><button data-tab="room"><i data-lucide="armchair"></i>Room</button
-        ><button data-tab="people"><i data-lucide="users"></i>People</button
-        ><button data-tab="study" aria-label="Seat check">Views</button
-        ><button data-tab="sun">Sun</button
-        ><button data-tab="sound"><i data-lucide="audio-lines"></i>Sound</button>
+      <div id="tabs" role="tablist" aria-label="Planner sections">
+        <button
+          id="tab-setup"
+          role="tab"
+          aria-selected="true"
+          aria-controls="setup"
+          tabindex="0"
+          data-tab="setup"
+        >
+          <i data-lucide="monitor"></i>TV</button
+        ><button
+          id="tab-room"
+          role="tab"
+          aria-selected="false"
+          aria-controls="room"
+          tabindex="-1"
+          data-tab="room"
+        >
+          <i data-lucide="armchair"></i>Room</button
+        ><button
+          id="tab-people"
+          role="tab"
+          aria-selected="false"
+          aria-controls="people"
+          tabindex="-1"
+          data-tab="people"
+        >
+          <i data-lucide="users"></i>People</button
+        ><button
+          id="tab-study"
+          role="tab"
+          aria-selected="false"
+          aria-controls="sightStudy"
+          tabindex="-1"
+          data-tab="study"
+          aria-label="Views — seat check"
+        >
+          <i data-lucide="eye"></i>Views</button
+        ><button
+          id="tab-sun"
+          role="tab"
+          aria-selected="false"
+          aria-controls="solarPanel"
+          tabindex="-1"
+          data-tab="sun"
+        >
+          <i data-lucide="sun"></i>Sun</button
+        ><button
+          id="tab-sound"
+          role="tab"
+          aria-selected="false"
+          aria-controls="audio"
+          tabindex="-1"
+          data-tab="sound"
+        >
+          <i data-lucide="audio-lines"></i>Sound
+        </button>
       </div>
       <div id="scroll">
-        <div id="solarPanel" hidden></div>
-        <div id="sightStudy" hidden></div>
-        <div id="setup">
+        <div id="solarPanel" role="tabpanel" aria-labelledby="tab-sun" hidden></div>
+        <div id="sightStudy" role="tabpanel" aria-labelledby="tab-study" hidden></div>
+        <div id="setup" role="tabpanel" aria-labelledby="tab-setup">
           <div id="tvLead">
-            <div id="planningStart"><strong id="roomIdentity"></strong>
-            <div><button id="measureRoom">Plan my room</button><button id="arrangeRoom">Compare walls</button></div></div>
+            <div id="planningStart">
+              <strong id="roomIdentity"></strong>
+              <div>
+                <button id="measureRoom">Plan my room</button
+                ><button id="arrangeRoom">Compare walls</button>
+              </div>
+            </div>
             <div class="row">
               <h2>Screen size</h2>
               <select aria-label="All TV sizes" aria-describedby="physical" id="allSizes"></select>
@@ -274,8 +532,14 @@
             </div>
             <div id="tvMeasures">
               <div id="physical" aria-live="polite" aria-atomic="true">
-                <span><i data-lucide="move-horizontal" aria-hidden="true"></i>Width <b id="caseWidth"></b></span>
-                <span><i data-lucide="move-vertical" aria-hidden="true"></i>Height <b id="caseHeight"></b></span>
+                <span
+                  ><i data-lucide="move-horizontal" aria-hidden="true"></i>Width
+                  <b id="caseWidth"></b
+                ></span>
+                <span
+                  ><i data-lucide="move-vertical" aria-hidden="true"></i>Height
+                  <b id="caseHeight"></b
+                ></span>
               </div>
               <button id="markTv" type="button" aria-haspopup="dialog" aria-controls="tapeGuide">
                 <i data-lucide="ruler" aria-hidden="true"></i>Measure
@@ -284,25 +548,126 @@
                 <select id="tvModel" aria-label="TV model"></select>
                 <span id="caseNote">Frame included, no stand</span>
               </div>
+            </div>
           </div>
+
+          <div class="panelOpticsBox">
+            <div class="row">
+              <label for="panelClass">Panel optics</label>
+              <select id="panelClass" aria-label="Panel technology optics">
+                <option value="">Model default</option>
+                <option value="woled-glossy">WOLED · Glossy</option>
+                <option value="qdoled-matte">QD-OLED · Matte</option>
+                <option value="qdoled-glossy">QD-OLED · Glossy</option>
+                <option value="miniled-va">Mini-LED · VA</option>
+                <option value="ips-matte">IPS LCD · Matte</option>
+              </select>
+            </div>
+            <div class="contentModeBlock">
+              <span class="subLabel">Content &amp; framing</span>
+              <div
+                id="contentModes"
+                class="seg"
+                role="group"
+                aria-label="Content framing and test overlays"
+              >
+                <button
+                  type="button"
+                  data-content="16:9"
+                  data-content-mode="16:9"
+                  aria-pressed="true"
+                >
+                  16:9
+                </button>
+                <button
+                  type="button"
+                  data-content="2.39:1"
+                  data-content-mode="2.39:1"
+                  aria-pressed="false"
+                  title="2.39:1 cinema scope letterbox and subtitle safe-zone"
+                >
+                  2.39:1 + Sub
+                </button>
+                <button
+                  type="button"
+                  data-content="gaming"
+                  data-content-mode="hud"
+                  aria-pressed="false"
+                  title="16:9 gaming HUD and corner minimap sweep check"
+                >
+                  Gaming HUD
+                </button>
+                <button
+                  type="button"
+                  data-content="acuity"
+                  data-content-mode="acuity"
+                  aria-pressed="false"
+                  title="4K vs 1080p retinal PPD sharpness check"
+                >
+                  4K Acuity
+                </button>
+              </div>
+            </div>
+            <div class="abCompareBlock">
+              <div class="row">
+                <button type="button" id="abToggle" aria-pressed="false" aria-controls="abControls">
+                  Split-screen A/B wipe
+                </button>
+                <button id="compareNow" type="button">
+                  <i data-lucide="panels-top-left"></i
+                  ><span id="compareLabel">Compare from sofa</span>
+                </button>
+              </div>
+              <div id="abControls" hidden>
+                <div class="row">
+                  <label for="abPanelB">Right side (B)</label>
+                  <select id="abPanelB" aria-label="Panel B technology or reference TV">
+                    <optgroup label="Panel technology">
+                      <option value="qdoled-matte">QD-OLED · Matte</option>
+                      <option value="woled-glossy">WOLED · Glossy</option>
+                      <option value="miniled-va">Mini-LED · VA</option>
+                      <option value="qdoled-glossy">QD-OLED · Glossy</option>
+                      <option value="ips-matte">IPS LCD · Matte</option>
+                    </optgroup>
+                    <optgroup label="Reference retail TVs">
+                      <option value="QA65S95HASXNZ">Samsung S95H · QD-OLED Matte</option>
+                      <option value="OLED65G66LW.ANR">LG G6 · Tandem WOLED</option>
+                      <option value="OLED65C66LA.ANR">LG C6 · WOLED</option>
+                      <option value="QA65QN80HASXNZ">Samsung QN80H · Mini-LED VA</option>
+                    </optgroup>
+                  </select>
+                </div>
+                <div class="slider">
+                  <label for="abWipeSlider">A/B split position</label>
+                  <output id="abWipeVal">50%</output>
+                  <input type="range" id="abWipeSlider" min="5" max="95" step="1" value="50" />
+                </div>
+                <div id="abMetrics" class="abMetrics" role="status"></div>
+              </div>
+            </div>
           </div>
+
           <button id="openStudy"></button>
-          <button class="openCompare" type="button">Compare TVs &amp; daylight <span>↗</span></button>
-          <button id="compareNow">
-            <i data-lucide="panels-top-left"></i><span id="compareLabel">Compare from sofa</span>
+          <button class="openCompare" type="button">
+            Compare TVs &amp; daylight <span>↗</span>
           </button>
           <div data-brightness="tvBrightness"></div>
+          <label class="toggle"
+            ><input type="checkbox" id="biasLight" />D65 6504K rear bias light (~10% white)</label
+          >
           <div class="rule"></div>
           <h2>Placement</h2>
           <div id="mount" class="seg">
-            <button data-wall="0">Console</button><button data-wall="2">Wheels</button><button data-wall="1">Wall</button>
+            <button data-wall="0">Console</button><button data-wall="2">Wheels</button
+            ><button data-wall="1">Wall</button>
           </div>
           <div id="cartPanel" hidden>
             <div id="cartSummary" aria-live="polite"></div>
-            <div class="row">
-              <button id="backCart"></button><button id="forwardCart"></button>
-            </div>
-            <small><a id="cartSpec" target="_blank" rel="noreferrer">FT88 example ↗</a> · Estimated screen height. Check VESA offsets, load and brakes before buying.</small>
+            <div class="row"><button id="backCart"></button><button id="forwardCart"></button></div>
+            <small
+              ><a id="cartSpec" target="_blank" rel="noreferrer">FT88 example ↗</a> · Estimated
+              screen height. Check VESA offsets, load and brakes before buying.</small
+            >
           </div>
           <div id="cabinet" class="row">
             <label for="consoleWidth">Console width</label
@@ -369,15 +734,13 @@
             <p id="hardware"></p>
           </details>
         </div>
-        <div id="audio" hidden>
+        <div id="audio" role="tabpanel" aria-labelledby="tab-sound" hidden>
           <h2>Speaker setup</h2>
           <div class="seg">
             <button data-audio="off">Off</button><button data-audio="bar">Soundbar</button
             ><button data-audio="pair">Stereo</button>
           </div>
-          <p>
-            Try a soundbar under the screen or select each speaker and drag its Move handle.
-          </p>
+          <p>Try a soundbar under the screen or select each speaker and drag its Move handle.</p>
           <div id="roomTone"></div>
           <div id="waveOptions">
             <div id="pairOptions">
@@ -390,13 +753,15 @@
                 ><input type="range" id="forward" min="0" max="200" />
               </div>
               <small
-                >Sliders reset the pair symmetrically, within the room. Select each speaker for a custom
-                position.</small
+                >Sliders reset the pair symmetrically, within the room. Select each speaker for a
+                custom position.</small
               >
             </div>
             <div class="rule"></div>
             <label class="toggle"><input type="checkbox" id="waves" />Animate sound waves</label>
-            <label class="toggle"><input type="checkbox" id="reflections" />Show wall reflections</label>
+            <label class="toggle"
+              ><input type="checkbox" id="reflections" />Show wall reflections</label
+            >
             <p class="legend"><b>●</b> Direct path &nbsp; <b>●</b> First reflection</p>
             <button id="soundPlan">View sound in floor plan</button>
             <div class="rule"></div>
@@ -404,15 +769,15 @@
             <div id="arrival"></div>
             <p id="balance"></p>
             <small
-              >Illustration at slow speed. Times assume <span id="soundSpeed">343 m/s</span> and four flat, reflective walls.
-              Doorways, surfaces, furniture, speaker direction and bass response are excluded. This is a
-              silent visual guide.</small
+              >Illustration at slow speed. Times assume <span id="soundSpeed">343 m/s</span> and six
+              reflective room surfaces. This is a silent visual guide.</small
             >
           </div>
         </div>
-        <div id="people" hidden>
+        <div id="people" role="tabpanel" aria-labelledby="tab-people" hidden>
           <div class="row">
-            <button id="groupStudy">Seat eight</button><button id="quickStudy">Check sightlines</button>
+            <button id="groupStudy">Seat eight</button
+            ><button id="quickStudy">Check sightlines</button>
           </div>
           <div class="row">
             <h2>People</h2>
@@ -440,6 +805,31 @@
               <h2 id="who"></h2>
               <button id="removePerson">Remove</button>
             </div>
+            <div id="personRoleControls">
+              <div class="row roleRow">
+                <span>Seat priority</span>
+                <button
+                  type="button"
+                  id="personPriority"
+                  aria-pressed="false"
+                  title="Prioritise this seat when matching TV height and ranking wall options"
+                >
+                  ☆ Guest seat
+                </button>
+              </div>
+              <div class="postureGroup">
+                <span class="postureLabel">Posture</span>
+                <div class="seg" id="personPosture" role="group" aria-label="Seated posture">
+                  <button type="button" data-posture="upright" aria-pressed="true">Upright</button>
+                  <button type="button" data-posture="lounging" aria-pressed="false">
+                    Lounging
+                  </button>
+                  <button type="button" data-posture="reclined" aria-pressed="false">
+                    Reclined
+                  </button>
+                </div>
+              </div>
+            </div>
             <div class="slider">
               <label for="personHeight">Standing height</label><output id="personHeightVal"></output
               ><input type="range" id="personHeight" min="100" max="210" />
@@ -456,11 +846,12 @@
             <button id="seePerson" class="primary"></button>
           </div>
           <small
-            >Select a figure to check their view. Choose an empty place to add another person.</small
+            >Select a figure to check their view. Choose an empty place to add another
+            person.</small
           >
           <button class="wide" id="toRoom">+ Add a sofa or chair</button>
         </div>
-        <div id="room" hidden>
+        <div id="room" role="tabpanel" aria-labelledby="tab-room" hidden>
           <button id="editPlan" class="wide">Room dimensions &amp; windows</button>
           <button id="roomLayouts">Compare walls &amp; stand heights →</button>
           <a id="switchPlan" hidden></a>
@@ -571,7 +962,10 @@
                     aria-label="Seat height"
                 /></label>
               </div>
-              <small>Enter the outside dimensions and floor-to-cushion height in <span data-short-unit>cm</span>.</small>
+              <small
+                >Enter the outside dimensions and floor-to-cushion height in
+                <span data-short-unit>cm</span>.</small
+              >
             </div>
             <div class="row" id="seatActions">
               <button class="primary" id="sitHere">Seat someone</button
@@ -583,10 +977,15 @@
                 ><button id="snap" aria-pressed="true">Wall snap</button>
               </div>
               <div class="row" id="xy">
-                <label>X <input id="xx" type="number" inputmode="decimal" step="1" aria-label="Across" /></label>
-                <label>Z <input id="zz" type="number" inputmode="decimal" step="1" aria-label="Down" /></label>
+                <label
+                  >X <input id="xx" type="number" inputmode="decimal" step="1" aria-label="Across"
+                /></label>
+                <label
+                  >Z <input id="zz" type="number" inputmode="decimal" step="1" aria-label="Down"
+                /></label>
                 <span data-short-unit>cm</span>
               </div>
+              <small id="xyFeedback" role="status"></small>
               <div class="slider" id="rotation">
                 <label for="yaw">Rotation</label><output id="yawVal"></output
                 ><input type="range" id="yaw" min="0" max="360" aria-describedby="rotateHelp" />
@@ -594,14 +993,19 @@
               <div class="row" id="turn">
                 <button id="ccw">↶ 15°</button><button id="cw">15° ↷</button
                 ><button id="quarter">90° ↷</button
-                ><button id="align" title="Rotate parallel to the closest wall direction">Align</button>
+                ><button id="align" title="Rotate parallel to the closest wall direction">
+                  Align
+                </button>
               </div>
               <small id="rotateHelp"
-                >Select an item, then drag Rotate or tap it for 90°. Wall snap aligns within 6°. Hold Shift
-                to rotate freely or use Align for an exact wall angle.</small
+                >Select an item, then drag it directly in Floor plan or use Rotate (tap for 90°).
+                Wall snap aligns within 6°. Hold Shift to rotate freely or use Align for an exact
+                wall angle.</small
               >
-              <small>Position is measured from the top left of the 2D plan.
-                <span id="nudgeHelp">Use arrow keys to move 1 cm or Shift for 10 cm.</span></small>
+              <small
+                >Position is measured from the top left of the 2D plan.
+                <span id="nudgeHelp">Use arrow keys to move 1 cm or Shift for 10 cm.</span></small
+              >
             </div>
           </section>
           <details>
@@ -618,16 +1022,21 @@
             >Build your own room ↗</a
           >
           <p>
-            Use Room dimensions for a rectangular lounge. For a detailed model, fork the project. This example runs in
-            your browser.
+            Use Room dimensions for a rectangular lounge. For a detailed model, fork the project.
+            This example runs in your browser.
           </p>
           <div id="traditions">
             <div class="row">
-              <button data-tab="feng">Feng shui</button><button data-tab="vastu">Vastu</button>
+              <button type="button" data-overlay="feng" data-tab="feng">Feng shui</button
+              ><button type="button" data-overlay="vastu" data-tab="vastu">Vastu</button>
             </div>
           </div>
         </div>
-        <section id="guide" hidden>
+        <section id="guide" aria-labelledby="guideHeading" hidden>
+          <div class="row guideHeader">
+            <strong id="guideHeading">Traditional room overlay</strong>
+            <button type="button" id="closeGuide">← Back to Room</button>
+          </div>
           <div id="advice"></div>
           <div class="slider" id="northBox">
             <label for="north">North clockwise from plan top</label><output id="northVal"></output
@@ -643,54 +1052,47 @@
         <details>
           <summary>How to read this study</summary>
           <p>
-            Drag to orbit in 3D or pan in the plan, even over furniture. Tap an item to show its Move
-            and Rotate handles. Drag Rotate for a precise turn or tap it for 90°. Press Escape during
-            a drag to cancel.
+            Drag to orbit in 3D or pan in the plan. In Floor plan, drag a selected item directly on
+            the canvas (or drag a freestanding TV onto a wall to snap to wall-mount). Tap Rotate for
+            90°, or press Escape during a drag to cancel.
           </p>
           <p>
             For a wall-mounted TV, drag Slide along the wall and Height up or down. Choose Aim TV to
             swivel or tilt the screen. Face seat aims at the selected viewer once. The model allows
-            up to 45° of swivel and 15° of tilt each way. Check your bracket’s reach and limits.
-            Sofa view shows relative size with a fixed horizontal camera angle.
+            up to 45° of swivel and 15° of tilt each way. Check your bracket’s reach, torque and
+            limits.
           </p>
           <p>
-            Distance runs from the selected eye point to screen centre. Screen angle is the horizontal
-            angle between the side edges. Turn compares the sofa’s forward direction with the screen.
-            Off-axis compares the TV normal with the eye position in plan. Positive vertical angles look
-            up.
+            Distance and screen angle use true 3D viewing geometry to the active display corners.
+            Turn compares the sofa’s forward direction with the screen. Off-axis measures 3D angle
+            from the TV normal. Positive vertical angles look up.
           </p>
           <p>
-            The assumed eye point is <span id="eyeInset">9 cm</span> behind the sofa centre line. The field of view uses estimated
-            active width, <span id="bezelWidth">1.2 cm</span> less than the set width. Height uses the casing edges. Furniture and
-            openings are approximate.
+            The assumed eye point accounts for cushion compression and posture (<span id="eyeInset"
+              >9 cm</span
+            >
+            behind seat centre). Active picture width is <span id="bezelWidth">1.2 cm</span> less
+            than the set width. Furniture and openings are approximate.
           </p>
           <p>
-            Use Measure under Screen size to tape out the TV including its frame. Start at seated eye
-            level. Use Compare TVs &amp; daylight to try specific models,
-            check a window reflection or compare a second layout. The display and feet use
-            illustrative shapes. Follow the linked NZ specifications for your exact TV.
+            Use Measure under Screen size for painter's-tape marks and VESA drill-hole heights. Use
+            Share in the header to copy a portable link encoding your exact arrangement.
           </p>
           <p>
-            From 3D room or Sofa view, press W to walk forward, S to step back, or A and D to sidestep.
-            Drag to turn, hold Shift to move faster, and use Q to lower your viewpoint or E to rise.
-            Escape returns to your previous view. The readings stay tied to your sofa.
-            In Sofa view, Compare outlines the other panel size. The
-            console fixes the bottom edge. A wall mount fixes the centre.
+            From 3D room or Sofa view, press W to walk forward, S to step back, or A and D to
+            sidestep. Drag to turn, hold Shift to move faster, and use Q to lower your viewpoint or
+            E to rise. Escape returns to your previous view.
           </p>
           <p>
-            Overlap checks use rectangular footprints. The aperture guides and wall previews cannot
-            confirm structural support, clearances or hardware compatibility. Check actual dimensions,
-            console capacity and fixings before purchase.
-          </p>
-          <p>
-            Feng shui and Vastu are optional traditional interpretations. They are independent of the
-            geometry and make no prediction of health or other outcomes.
+            Feng shui and Vastu are optional traditional interpretations. They are independent of
+            the geometry and make no prediction of health or other outcomes.
           </p>
         </details>
         <details>
           <summary>Play a video on the TV</summary>
           <div class="row" style="margin-top: 12px">
-            <button data-clip="earth">Play Earth</button><button data-clip="flight">Play Mars</button>
+            <button data-clip="earth">Play Earth</button
+            ><button data-clip="flight">Play Mars</button>
           </div>
           <p>
             Watch silent excerpts from
@@ -733,19 +1135,40 @@
       <p id="tapeBase"></p>
       <details id="spaceCheck">
         <summary>Check a space</summary>
-        <label class="toggle"><input type="checkbox" id="includeFeet" />Include the TV's own stand</label>
+        <label class="toggle"
+          ><input type="checkbox" id="includeFeet" />Include the TV's own stand</label
+        >
         <p id="spaceHelp"></p>
         <div class="tapePick">
-          <label>Clear width (<span data-short-unit>cm</span>)<input id="spaceWidth" type="number" inputmode="decimal" min="0" step="any" placeholder="Width" /></label>
-          <label>Clear height (<span data-short-unit>cm</span>)<input id="spaceHeight" type="number" inputmode="decimal" min="0" step="any" placeholder="Height" /></label>
+          <label
+            >Clear width (<span data-short-unit>cm</span>)<input
+              id="spaceWidth"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="any"
+              placeholder="Width"
+          /></label>
+          <label
+            >Clear height (<span data-short-unit>cm</span>)<input
+              id="spaceHeight"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="any"
+              placeholder="Height"
+          /></label>
         </div>
         <div id="spaceResult" role="status"></div>
-        <small>Allow extra space for ventilation, cables and installation. Check the manufacturer's clearances.</small>
+        <small
+          >Allow extra space for ventilation, cables and installation. Check the manufacturer's
+          clearances.</small
+        >
       </details>
     </dialog>
-    <dialog id="layouts">
+    <dialog id="layouts" aria-labelledby="layoutsTitle">
       <div class="row">
-        <h2>Layouts</h2>
+        <h2 id="layoutsTitle">Layouts</h2>
         <button id="close2">Close</button>
       </div>
       <p id="storage"></p>

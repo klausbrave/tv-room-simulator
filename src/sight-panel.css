@@ -1,15 +1,3 @@
-#tabs {
-  gap: 2px;
-  padding: 0 11px;
-}
-#tabs button {
-  font-size: 13px;
-  gap: 5px;
-  min-width: 0;
-}
-#tabs button[data-tab='study'] {
-  font-weight: 750;
-}
 #openStudy {
   display: flex;
   width: 100%;
@@ -34,7 +22,9 @@
   width: 8px;
 }
 #guides .eyePin {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
 }
 #viewProfile svg {
   width: 100%;
@@ -50,7 +40,7 @@
 .idealLabel {
   font-size: 12px;
   font-weight: 700;
-  color: #203048;
+  color: var(--ink);
 }
 #heightGuide {
   margin: 6px 0 17px;
@@ -59,7 +49,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #4a576a;
+  color: var(--soft);
   font-size: 11px;
   line-height: 1.4;
   margin: 10px 0;
@@ -70,6 +60,7 @@
   font-size: 11px;
   background: #e2f4eb;
   color: #095941;
+  border-color: #63a98d;
 }
 #layoutChoices {
   display: flex;
@@ -79,7 +70,7 @@
 #layoutChoices button {
   flex: 1;
   min-height: 30px;
-  border: 1px solid #dfe4ee;
+  border: 1px solid var(--rule);
   border-radius: 7px;
   font-size: 11px;
   padding: 5px;
@@ -87,12 +78,44 @@
 #layoutChoices button[aria-pressed='true'] {
   background: #eaf0ff;
   color: #2749ac;
-  border-color: #9eb5f1;
+  border-color: #5d7ce0;
 }
-#guides .eyePin:hover circle:last-of-type,
-#guides .eyePin:focus-visible circle:last-of-type {
+.tierBlock {
+  margin: 12px 0 8px;
+}
+.tierTitle {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--soft);
+  margin-bottom: 5px;
+}
+#immersionTiers {
+  margin: 4px 0 6px;
+  gap: 4px;
+}
+#immersionTiers button {
+  font-size: 11px;
+  padding: 5px 4px;
+  min-height: 30px;
+}
+.overlayToggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.overlayToggles .toggle {
+  margin: 2px 0;
+  font-size: 11.5px;
+}
+#guides .eyePin:hover .pinBadge,
+#guides .eyePin:focus-visible .pinBadge {
   stroke: #10253a;
-  stroke-width: 3;
+  stroke-width: 3.2;
+}
+#guides .eyePin:focus-visible {
+  filter: drop-shadow(0 0 4px #354dddb8);
 }
 #guides .eyePin text {
   user-select: none;
@@ -129,51 +152,58 @@
   letter-spacing: -0.5px;
 }
 .audience-top {
-  margin: 13px 0 16px;
+  margin: 11px 0 14px;
 }
 #changeCount,
 #applyGroup,
 #improve,
 #eyesView {
   background: #eaf0ff;
-  color: #2749ac;
-  border: 1px solid transparent;
+  color: #21409e;
+  border: 1px solid #6b86de;
 }
 .zoneGuide,
 .zoneLabel,
 .legendSeats,
 .groupInfo {
   font-size: 11.5px;
-  color: #53637a;
+  color: var(--soft);
 }
 .zoneGuide b {
-  color: #223047;
+  color: var(--ink);
   font-size: 13px;
 }
+/* WCAG 1.4.11 >= 3.0:1 boundary & sweet-spot delimiter contrast */
 .zoneBar {
   position: relative;
-  height: 8px;
-  background: linear-gradient(
-    90deg,
-    #efbfac,
-    #f8dfaf 30%,
-    #7bcead 30%,
-    #7bcead 70%,
-    #f8dfaf 70%,
-    #efbfac
-  );
+  height: 11px;
+  border: 1.5px solid #556278;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(30% - 1px),
+      #174d3b calc(30% - 1px) calc(30% + 1px),
+      transparent calc(30% + 1px)
+    ),
+    linear-gradient(
+      90deg,
+      transparent calc(70% - 1px),
+      #174d3b calc(70% - 1px) calc(70% + 1px),
+      transparent calc(70% + 1px)
+    ),
+    linear-gradient(90deg, #eba890, #f3cf8d 30%, #59bf96 30%, #59bf96 70%, #f3cf8d 70%, #eba890);
   border-radius: 10px;
   margin: 10px 0 7px;
 }
 #rangeTick {
   position: absolute;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   transform: translate(-50%, -50%);
   border: 2px solid white;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px #47587070;
+  box-shadow: 0 0 0 1.5px #1f2b3d;
 }
 .zoneLabel strong {
   color: #09674e;
@@ -181,7 +211,7 @@
 .groupInfo {
   margin: 14px 0 8px;
   padding-top: 12px;
-  border-top: 1px solid #e4e7eb;
+  border-top: 1px solid var(--rule);
 }
 .legendSeats {
   justify-content: flex-start;
@@ -189,7 +219,7 @@
   margin: 0 0 9px;
   font-size: 11px;
   font-weight: 650;
-  color: #374557;
+  color: var(--ink);
 }
 .legendSeats span:before {
   margin-right: 5px;
@@ -203,7 +233,7 @@
 }
 #seatMap {
   display: grid;
-  gap: 2px;
+  gap: 3px;
 }
 #seatMap button {
   width: 100%;
@@ -212,10 +242,10 @@
   gap: 8px;
   text-align: left;
   align-items: center;
-  padding: 5px 6px;
+  padding: 5px 7px;
   min-height: 32px;
   white-space: nowrap;
-  border: 1px solid transparent;
+  border: 1px solid #8a96ad;
   border-radius: 7px;
   font-size: 12px;
   font-weight: 630;
@@ -224,8 +254,8 @@
   background: #f3f5f7;
 }
 #seatMap button[aria-pressed='true'] {
-  background: #f0f4fc;
-  border-color: #b8c8ec;
+  background: #edf2ff;
+  border-color: #4f6cd8;
 }
 #seatMap button > span:nth-child(2) {
   overflow: hidden;
@@ -250,23 +280,62 @@
   padding: 12px;
   border-radius: 10px;
   background: #f5f7fa;
-  border-left: 3px solid var(--status);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--status);
   font-size: 13px;
+}
+.focusBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 7px 0 4px;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+  background: #e7ecf6;
+  color: #263650;
+  border: 1px solid #8896b0;
+}
+.badgePrimary {
+  background: #fff4d4;
+  color: #704900;
+  border-color: #c58d17;
+}
+.badgeWarn {
+  background: #ffe8eb;
+  color: #8f1d32;
+  border-color: #c94e63;
+}
+.tradeoffCard {
+  background: #ffffff;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  font-weight: 600;
+  margin: 6px 0 8px;
 }
 #anglesRow,
 #heightGuide {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   font-size: 11px;
-  color: #53637a;
+  color: var(--soft);
   gap: 4px;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 #anglesRow b,
 #heightGuide strong {
   display: block;
   font-size: 15px;
-  color: #192238;
+  color: var(--ink);
   margin-top: 2px;
 }
 #anglesRow b.warn {
@@ -276,7 +345,7 @@
   margin: 10px 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #3d4c62;
+  color: var(--soft);
 }
 #coveredView {
   display: flex;
@@ -284,7 +353,7 @@
   gap: 10px;
   font-size: 11px;
   line-height: 1.5;
-  color: #384657;
+  color: var(--ink);
 }
 #coveredView strong {
   color: #8c1e3e;
@@ -332,26 +401,60 @@
 #groupStudy {
   background: #2747c5;
   color: white;
+  border-color: #2747c5;
 }
-@media (max-width: 1380px) {
-  #tabs svg {
-    display: none;
-  }
-  #tabs {
-    gap: 1px;
-  }
-  #tabs button {
-    font-size: 12px;
-  }
+body[data-cinema='dark'] .zoneBar {
+  border-color: #8b9bb8;
 }
-@media (max-width: 420px) {
-  #tabs {
-    padding: 0 6px;
-  }
-  #tabs button {
-    min-height: 43px;
-  }
-  #seatMap button {
-    font-size: 11px;
-  }
+body[data-cinema='dark'] #openStudy,
+body[data-cinema='dark'] #focusCard {
+  background: #1d2331;
+  border-color: #6b7a96;
+}
+body[data-cinema='dark'] .tradeoffCard {
+  background: #151a24;
+  border-color: #6b7a96;
+  color: #e4eaf5;
+}
+body[data-cinema='dark'] #viewProfile svg {
+  background: #151a24;
+  fill: #cfd8ea;
+}
+body[data-cinema='dark'] #seatMap button {
+  background: #181e2a;
+  border-color: #6b7a96;
+  color: #e4eaf5;
+}
+body[data-cinema='dark'] #seatMap button[aria-pressed='true'] {
+  background: #25304c;
+  border-color: #7c93ff;
+}
+body[data-cinema='dark'] #changeCount,
+body[data-cinema='dark'] #applyGroup,
+body[data-cinema='dark'] #improve,
+body[data-cinema='dark'] #eyesView {
+  background: #24304d;
+  color: #a5b8ff;
+  border-color: #5d73bd;
+}
+body[data-cinema='dark'] .zoneLabel strong {
+  color: #6ee2b3;
+}
+body[data-cinema='dark'] #anglesRow b.warn {
+  color: #ffb178;
+}
+body[data-cinema='dark'] .badge {
+  background: #252e40;
+  color: #dce4f5;
+  border-color: #5a6885;
+}
+body[data-cinema='dark'] .badgePrimary {
+  background: #3d3013;
+  color: #ffd984;
+  border-color: #d89f2a;
+}
+body[data-cinema='dark'] .badgeWarn {
+  background: #421c27;
+  color: #ff9fb0;
+  border-color: #d45d74;
 }

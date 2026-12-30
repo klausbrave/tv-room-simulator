@@ -1,15 +1,3 @@
-#tabs {
-  gap: 6px;
-  padding: 0 10px;
-}
-#tabs button {
-  gap: 5px;
-  font-size: 13px;
-  padding: 4px 1px;
-}
-#tabs button svg {
-  width: 16px;
-}
 #catalog,
 .pickPeople {
   display: grid;
@@ -57,7 +45,7 @@
 #catalog button:hover,
 .pickPeople button:hover {
   background: #f1f5ff;
-  border-color: #9caaf5;
+  border-color: #6376db;
 }
 #room #inspect,
 #removePerson,
@@ -144,6 +132,9 @@
   text-align: left;
   padding: 9px 12px;
 }
+#viewerList button.isPrimary {
+  border-color: #c28e1e;
+}
 #viewerList button span {
   grid-column: 1/2;
   color: var(--soft);
@@ -160,6 +151,43 @@
   padding-top: 14px;
   border-top: 1px solid var(--rule);
   margin: 14px 0;
+}
+#personRoleControls {
+  margin: 10px 0 6px;
+}
+#personRoleControls .roleRow {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+#personPriority {
+  flex: 0 0 auto;
+  min-height: 31px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+#personPriority[aria-pressed='true'] {
+  background: #fff6db;
+  border-color: #c58d17;
+  color: #784e00;
+}
+.postureGroup {
+  margin-top: 6px;
+}
+.postureLabel {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--soft);
+  margin-bottom: 5px;
+}
+#personPosture {
+  margin: 4px 0 10px;
+}
+#personPosture button {
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
 }
 #people .wide,
 #seePerson {
@@ -196,30 +224,6 @@
 #people #toRoom {
   color: var(--accent);
 }
-@media (max-width: 1280px) {
-  #tabs button {
-    font-size: 12px;
-    gap: 3px;
-  }
-  #tabs {
-    gap: 4px;
-    padding: 0 8px;
-  }
-}
-@media (max-width: 980px) {
-  #tabs button {
-    font-size: 12px;
-    gap: 4px;
-  }
-  #tabs button svg {
-    width: 14px;
-  }
-}
-@media (max-width: 370px) {
-  #tabs button svg {
-    display: none;
-  }
-}
 @media (max-width: 780px) {
   #catalog img {
     height: 57px;
@@ -234,6 +238,24 @@
     margin: 8px 0;
   }
   #viewerList button {
-    padding: 5px 10px;
+    padding: 6px 10px;
   }
+}
+body[data-cinema='dark'] #catalog button:after {
+  background: #25304d;
+  color: #9bb0ff;
+}
+body[data-cinema='dark'] #catalog button:hover,
+body[data-cinema='dark'] .pickPeople button:hover {
+  background: #232c42;
+  border-color: #7288f5;
+}
+body[data-cinema='dark'] #personPriority[aria-pressed='true'] {
+  background: #3a2e12;
+  border-color: #e0a938;
+  color: #ffd984;
+}
+body[data-cinema='dark'] #hide2,
+body[data-cinema='dark'] #removePerson {
+  color: #ff9c7d;
 }
