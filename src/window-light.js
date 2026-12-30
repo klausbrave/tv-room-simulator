@@ -48,6 +48,9 @@ export function coveringsFor({ openings }, saved, photo = false) {
 
 // Preserve array positions so the nearest-boundary rays, GLSL and the wall
 // masks all use the same window numbers, even with a door between two windows.
+// Scale roller and curtain openings across glassBounds (centering split pairs
+// on the glass midpoint) so 1% immediately exposes clear glass and 100% opens
+// 100% of glazed area even on asymmetric-mullion windows and framed deck doors.
 export function daylightOpenings({ openings }, coverings) {
   let total = 0,
     exposed = 0
@@ -60,11 +63,19 @@ export function daylightOpenings({ openings }, coverings) {
     const glass = glassBounds(o)
     total += areaOf(glass)
     if (!open) closed.push(i)
-    const width = (o.far - o.near) * (1 - f)
+    const gW = glass.far - glass.near,
+      gH = glass.top - glass.bottom
     const pane = { ...o, bottom }
-    if (kind === 'roller') pane.top = bottom + (o.top - bottom) * f
-    if (kind === 'left' || kind === 'pair') pane.near += kind === 'left' ? width : width / 2
-    if (kind === 'right' || kind === 'pair') pane.far -= kind === 'right' ? width : width / 2
+    if (kind === 'roller') pane.top = f === 0 ? bottom : f === 1 ? o.top : glass.bottom + gH * f
+    if (kind === 'left') pane.near = f === 0 ? o.far : f === 1 ? o.near : glass.near + gW * (1 - f)
+    if (kind === 'right') pane.far = f === 0 ? o.near : f === 1 ? o.far : glass.far - gW * (1 - f)
+    if (kind === 'pair') {
+      const mid = (glass.near + glass.far) / 2
+      const pad = Math.abs(glass.bar - mid) < 1e-6 ? glass.half : 0
+      const halfSpan = f === 0 ? 0 : pad + (gW / 2 - pad) * f
+      pane.near = f === 1 ? o.near : mid - halfSpan
+      pane.far = f === 1 ? o.far : mid + halfSpan
+    }
     pane.clear = {
       ...glass,
       near: Math.max(glass.near, pane.near),

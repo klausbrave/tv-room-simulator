@@ -49,8 +49,8 @@
         "side": "front",
         "type": "portal",
         "key": "kitchen",
-        "near": 2.6900000000000004,
-        "far": 4.0600000000000005,
+        "near": 2.69,
+        "far": 4.06,
         "top": 1.964,
         "bottom": 0
       },

@@ -69,7 +69,8 @@ test('Left, right and centre split curtains keep the correct side of the opening
       [left, right, pair].map((l) => ray(l, x, 1.9)),
       expected,
     )
-  near(pair.panes[0].far - pair.panes[0].near, 1.2)
+  near(pair.panes[0].far - pair.panes[0].near, 1.208)
+  near(pair.openArea, 0.4)
   assert.equal(openingLength(dims.openings[0], pair.coverings[0]), 120)
   for (const kind of ['left', 'right', 'pair']) {
     assert.equal(setting(kind, 0).openArea, 0)

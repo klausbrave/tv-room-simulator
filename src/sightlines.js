@@ -22,6 +22,7 @@ import {
   occupant,
   useSeat,
   cushionHeight,
+  postureFor,
 } from './seats.js'
 
 export const grades = ['#087557', '#ad5806', '#bc3347']
@@ -29,13 +30,36 @@ export const angleLimit = 35
 export const tiltLimit = 15
 export const FOV_MIN = 30,
   FOV_MAX = 40
-export function imageRadius(panel, field, off = 0) {
-  // The locus of an angle subtended by the screen endpoints is a circular arc.
-  const k = Math.cos(off * rad) / Math.tan(field * rad)
-  return 0.5 * panel.active * (k + Math.hypot(k, 1))
+
+// CTA/CEDIA-CEB23 RP22 & SMPTE/THX multi-tier immersion bands.
+export const IMMERSION_TIERS = Object.freeze({
+  casual: { id: 'casual', label: 'RP22 Level 1 · Casual / Mixed', min: 25, max: 34, target: 29 },
+  mixed: { id: 'mixed', label: 'SMPTE / THX · Living Cinema', min: 30, max: 40, target: 36 },
+  cinema: { id: 'cinema', label: 'RP22 Level 3 · Reference Cinema', min: 40, max: 48, target: 43 },
+})
+
+export function tierFor(name) {
+  return (name && IMMERSION_TIERS[name]) || IMMERSION_TIERS.mixed
 }
-export function idealHeight(eyes, panel) {
-  const values = [...eyes].sort((a, b) => a - b)
+
+// 3D elevation-aware horizontal radius for a subtended viewing angle.
+// When rise === 0, reduces identically to the inscribed-angle circular arc locus.
+export function imageRadius(panel, field, off = 0, rise = 0) {
+  const k = Math.cos(off * rad) / Math.tan(field * rad)
+  const d3 = 0.5 * panel.active * (k + Math.hypot(k, 1))
+  if (!rise) return d3
+  return Math.sqrt(Math.max(0.05 * 0.05, d3 * d3 - rise * rise))
+}
+
+// Supports primary-seat double weighting when weights are supplied, while
+// remaining an exact median for plain number[] calls.
+export function idealHeight(eyes, panel, weights) {
+  const expanded = []
+  for (let i = 0; i < eyes.length; i++) {
+    const w = weights ? Math.max(1, Math.round(weights[i] || 1)) : 1
+    for (let k = 0; k < w; k++) expanded.push(eyes[i])
+  }
+  const values = (expanded.length ? expanded : [1.06]).sort((a, b) => a - b)
   const mid = Math.floor(values.length / 2)
   const centre = (values[mid] + values[Math.floor((values.length - 1) / 2)]) / 2
   return { centre, edge: centre - panel.h / 2, stand: centre - panel.h / 2 - panel.lift }
@@ -151,9 +175,10 @@ export function audienceSize(s, ids, n) {
     }
   if (!occupant(s) && s.people.length) useSeat(s, s.people[0].sofa, s.people[0].seat)
 }
-// Head and shoulders turn with their seat. Keep the sightline volumes in
-// the same frame as the rendered mannequin, including a custom eye height.
-function crossesBody(a, b, other) {
+
+// Exact quadratic ray-ellipsoid surface entry parameter t in [0, 1],
+// matching crossesBox's slab-entry ordering rather than chord midpoint.
+export function crossesBody(a, b, other) {
   const [right, forward] = other.axes,
     [ox, oz] = other.m.eye
   const ax = a[0] - ox,
@@ -172,12 +197,24 @@ function crossesBody(a, b, other) {
     const x = vx / rx,
       y = (b[1] - a[1]) / ry,
       z = vz / rz
-    const u = clamp(-(X * x + Y * y + Z * z) / (x * x + y * y + z * z || 1), 0, 1)
-    if ((X + u * x) ** 2 + (Y + u * y) ** 2 + (Z + u * z) ** 2 < 1) best = Math.min(best, u)
+    const A = x * x + y * y + z * z
+    const B = X * x + Y * y + Z * z
+    const C = X * X + Y * Y + Z * Z - 1
+    if (A < 1e-12) {
+      if (C < 0) best = 0
+      continue
+    }
+    const disc = B * B - A * C
+    if (disc <= 0) continue
+    const sqrtD = Math.sqrt(disc)
+    const t0 = (-B - sqrtD) / A
+    const t1 = (-B + sqrtD) / A
+    if (t1 > 0 && t0 < 1) best = Math.min(best, Math.max(0, t0))
   }
   return best
 }
-function crossesBox(a, b, box) {
+
+export function crossesBox(a, b, box) {
   const { p, axes } = box
   if (Math.min(a[1], b[1]) > p.y + p.h || Math.max(a[1], b[1]) < p.y) return Infinity
   let lo = 0,
@@ -198,23 +235,72 @@ function crossesBox(a, b, box) {
   }
   return lo
 }
+
+export function furnitureBoxes(points, rows = []) {
+  return Object.entries(points)
+    .filter(
+      ([id, p]) =>
+        id !== 'tv' && !id.startsWith('curtain') && !p.hide && (p.h || 0) + (p.y || 0) > 0.25,
+    )
+    .flatMap(([id, p]) => {
+      const axes = axis(p)
+      const boxAt = (xOff, zOff, w, d, h) => {
+        const [x, depth] = local(p, xOff, zOff)
+        return { id, p: { ...p, x, z: depth, w, d, h }, axes }
+      }
+      if (!(
+        (p.kind && furniture[p.kind]?.places) ||
+        p.seat ||
+        p.places ||
+        p.seating ||
+        id === 'emerald' ||
+        id === 'coral' ||
+        rows.some((r) => r.sofa === id)
+      ))
+        return [{ id, p, axes }]
+      // Above the cushion a seat has a high back and an open front; wingbacks add tall side cheek wings.
+      const armTop = cushionHeight(id, p) + 0.1
+      const isWing = p.kind === 'leaf'
+      const parts = [
+        boxAt(0, 0, p.w, p.d, armTop),
+        boxAt(0, -0.36 * p.d, isWing ? p.w * 0.85 : p.w, (isWing ? 0.24 : 0.28) * p.d, p.h),
+      ]
+      if (isWing) {
+        const wingW = Math.min(0.09, p.w * 0.12)
+        const xWing = 0.38 * p.w
+        const wingH = Math.max(0.1, p.h * 0.92 - armTop)
+        const makeWing = (sign) => {
+          const b = boxAt(sign * xWing, -0.25 * p.d, wingW, 0.22 * p.d, wingH)
+          b.p.y = (p.y || 0) + armTop
+          return b
+        }
+        parts.push(makeWing(-1), makeWing(1))
+      }
+      return parts
+    })
+}
+
 // Include the exact centre, plus samples through the interior. Five rays
 // alone can miss a head partway between the centre and a corner.
 export const cols = 17,
   gridRows = 9
 export function screenSamples(panel, face) {
+  const activeH = panel.activeHeight ?? (panel.active * 9) / 16
   return Array.from({ length: cols * gridRows }, (_, i) => {
     const u = ((i % cols) + 0.5) / cols - 0.5,
       v = 0.5 - (Math.floor(i / cols) + 0.5) / gridRows
-    return face.point(u * panel.active, (v * panel.active * 9) / 16)
+    return face.point(u * panel.active, v * activeH)
   })
 }
-function occlusion(row, rows, boxes, samples) {
+
+function occlusion(row, rows, boxes, samples, contentAspect = '16:9') {
   const m = row.m,
     start = [m.eye[0], row.eye, m.eye[1]],
     mask = []
   let centre = false,
-    blocker = ''
+    blocker = '',
+    subtitleHits = 0
+  const scope = contentAspect === '2.39:1'
   for (const [i, target] of samples.entries()) {
     let nearest = Infinity,
       id = ''
@@ -236,35 +322,114 @@ function occlusion(row, rows, boxes, samples) {
     }
     if (id) {
       mask.push(i)
+      const colIdx = i % cols,
+        rowIdx = Math.floor(i / cols)
+      const inSubRow = scope ? rowIdx >= 6 && rowIdx <= 7 : rowIdx >= 7
+      if (inSubRow && colIdx >= 3 && colIdx <= 13) subtitleHits++
       if (i === (samples.length - 1) / 2) centre = true
       if (!blocker || i === (samples.length - 1) / 2) blocker = id
     }
   }
-  return { covered: mask.length, centre, blocker, mask, total: samples.length }
+  return {
+    covered: mask.length,
+    centre,
+    blocker,
+    mask,
+    total: samples.length,
+    subtitlesBlocked: subtitleHits >= 2,
+  }
 }
-export function rate(m, blocks = {}) {
+
+export function rate(m, blocks = {}, options = {}) {
+  const tier = tierFor(options.immersionTier || m.immersionTier)
   const fov = m.fov
   const angle = Math.max(m.off, m.turn)
-  const tilt = Math.abs(m.tilt)
+  const headPitch = m.restingGaze != null ? m.restingGaze + 12 : 0
+  const upLimit = tiltLimit + 0.55 * headPitch
+  const downLimit = -(17.5 - 0.35 * headPitch)
+  const topEdgeLimit = 30 + 0.55 * headPitch
+  const tooHigh = m.tilt > upLimit || (m.top != null && m.top > topEdgeLimit)
+  const tooLow = m.tilt < downLimit
   const distance =
-    fov < FOV_MIN - 1e-6 ? 'Too far' : fov > FOV_MAX + 1e-6 ? 'Too close' : 'In range'
+    fov < tier.min - 1e-6 ? 'Too far' : fov > tier.max + 1e-6 ? 'Too close' : 'In range'
   const reasons = []
   if (m.behind) return { grade: 2, reason: 'Behind TV', distance: 'Behind TV' }
   if (blocks.covered) reasons.push(blocks.centre ? 'Blocked' : 'Partial view')
   if (m.off > angleLimit) reasons.push('Side angle')
   if (m.turn > angleLimit) reasons.push('Turn seat')
-  if (tilt > tiltLimit) reasons.push(m.tilt > 0 ? 'TV too high' : 'TV too low')
+  if (tooHigh) reasons.push('TV too high')
+  else if (tooLow) reasons.push('TV too low')
   if (distance !== 'In range') reasons.push(distance)
-  const severe = blocks.centre || angle > 50 || tilt > 22 || fov < 22 || fov > 50
-  return { grade: severe ? 2 : reasons.length ? 1 : 0, reason: reasons[0] || 'In range', distance }
+  const severe =
+    blocks.centre ||
+    angle > 50 ||
+    m.tilt > upLimit + 7 ||
+    m.tilt < downLimit - 7 ||
+    fov < Math.min(22, tier.min - 6) ||
+    fov > Math.max(50, tier.max + 6)
+  return {
+    grade: severe ? 2 : reasons.length ? 1 : 0,
+    reason: reasons[0] || 'In range',
+    distance,
+  }
 }
+
+function buildTradeoffNote(m, blocks, tier) {
+  if (m.behind) return 'Seat is behind the active screen plane.'
+  const ppd = Math.round(m.ppdCenter || 0)
+  const acuity =
+    ppd >= 80
+      ? ' · 20/15 sharp'
+      : ppd >= 60
+        ? ' · 20/20 Retina'
+        : ppd > 0 && ppd < 50
+          ? ' · 4K pixels visible'
+          : ''
+  const parts = []
+  if (m.fov < tier.min && m.fov >= tier.min - 3.5) {
+    parts.push(
+      `${m.fov.toFixed(1)}° FOV — ${(tier.min - m.fov).toFixed(1)}° shy of ${tier.min}° target; crisp ${ppd} PPD${acuity}.`,
+    )
+  } else if (m.fov > tier.max && m.fov <= tier.max + 5) {
+    parts.push(
+      `${m.fov.toFixed(1)}° FOV — ${(m.fov - tier.max).toFixed(1)}° wider than ${tier.max}°; high cinema immersion (${ppd} PPD).`,
+    )
+  } else if (m.fov >= tier.min && m.fov <= tier.max) {
+    parts.push(
+      `${m.fov.toFixed(1)}° FOV inside ${tier.min}°–${tier.max}° target (${ppd} PPD${acuity}).`,
+    )
+  } else if (m.fov < tier.min) {
+    parts.push(
+      `${m.fov.toFixed(1)}° wide-room overview (${ppd} PPD${acuity}), low cinema immersion.`,
+    )
+  } else {
+    parts.push(`${m.fov.toFixed(1)}° ultra-wide field (${ppd} PPD${acuity}).`)
+  }
+  if (blocks?.subtitlesBlocked) parts.push('Lower subtitle safe-zone clipped.')
+  return parts.join(' ')
+}
+
 export function analyse(s, panel) {
+  const tier = tierFor(s.immersionTier)
   const people = s.people.length ? s.people : [null]
   const rows = people.map((person, i) => {
     const { sofa, seat } = person || s,
       p = s.points[sofa]
     const eye = person ? seatedEye(person, p) : s.eye
-    const m = sight({ ...s, eye, offset: seatOffset(p, seat) }, p, s.points.tv, panel)
+    const posture = postureFor(person)
+    const m = sight(
+      {
+        ...s,
+        eye,
+        offset: seatOffset(p, seat),
+        eyeBack: posture.backShift,
+        restingGaze: posture.restingGazeDeg,
+      },
+      p,
+      s.points.tv,
+      panel,
+    )
+    m.immersionTier = tier.id
     const h = person ? person.height / 175 : 1
     return {
       person,
@@ -281,72 +446,71 @@ export function analyse(s, panel) {
       m,
     }
   })
-  const boxes = Object.entries(s.points)
-    .filter(([id, p]) => id !== 'tv' && !p.hide && p.h + p.y > 0.25)
-    .flatMap(([id, p]) => {
-      const axes = axis(p)
-      const box = (z, d, h) => {
-        const [x, depth] = local(p, 0, z)
-        return { id, p: { ...p, x, z: depth, d, h }, axes }
-      }
-      // Keep the shape of a chair fixed when its viewer leaves.
-      if (!(
-        (p.kind && furniture[p.kind]?.places) ||
-        p.seat ||
-        p.places ||
-        p.seating ||
-        id === 'emerald' ||
-        id === 'coral' ||
-        rows.some((r) => r.sofa === id)
-      ))
-        return [{ id, p, axes }]
-      // Above the cushion a seat has a high back and an open front.
-      return [box(0, p.d, cushionHeight(id, p) + 0.1), box(-0.36 * p.d, 0.28 * p.d, p.h)]
-    })
+  const boxes = furnitureBoxes(s.points, rows)
   const samples = screenSamples(panel, screenFrame(s))
   for (const r of rows) {
-    r.block = occlusion(r, rows, boxes, samples)
-    Object.assign(r, rate(r.m, r.block))
+    r.block = occlusion(r, rows, boxes, samples, s.contentAspect || '16:9')
+    r.subtitlesBlocked = r.block.subtitlesBlocked
+    Object.assign(r, rate(r.m, r.block, { immersionTier: tier.id }))
+    r.m.tradeoffNote = buildTradeoffNote(r.m, r.block, tier)
+    r.tradeoffNote = r.m.tradeoffNote
   }
   const focus = rows.find((r) => r.sofa === s.sofa && r.seat === s.seat) || rows[0]
+  const hasPrimary = rows.some((r) => r.person?.primary)
   const heights = idealHeight(
     rows.map((r) => r.eye),
     panel,
+    hasPrimary ? rows.map((r) => (r.person?.primary ? 2 : 1)) : undefined,
   )
-  const near = imageRadius(panel, FOV_MAX),
-    far = imageRadius(panel, FOV_MIN)
-  return { rows, focus, heights, near, far, good: rows.filter((r) => !r.grade).length }
+  const focusRise = (s.centre ?? heights.centre) - (focus?.eye ?? s.eye ?? 1.06)
+  const near = imageRadius(panel, tier.max, 0, s.wall ? focusRise : 0),
+    far = imageRadius(panel, tier.min, 0, s.wall ? focusRise : 0)
+  return { rows, focus, heights, near, far, tier, good: rows.filter((r) => !r.grade).length }
 }
+
 export function advice(row, panel) {
   const { m } = row
   if (m.behind) return 'Move the seat in front of the TV.'
+  const tier = tierFor(m.immersionTier)
   const length = units.length
   const result = []
-  if (row.block.covered) result.push('Stagger the seats to clear the sightline.')
-  if (m.off > angleLimit)
+  if (row.block.covered) {
     result.push(
-      'Move ' +
-        length(Math.abs(m.shift) - m.perp * Math.tan(30 * rad)) +
-        ' towards the TV centreline.',
+      row.block.subtitlesBlocked && !row.block.centre
+        ? 'Clear the lower sightline (' + row.block.blocker + ' clips subtitles).'
+        : 'Stagger the seats to clear the sightline.',
     )
+  }
+  if (m.off > angleLimit) {
+    const forwardDist = Math.max(0, m.normalDistance ?? m.perp)
+    const moveBy = Math.max(0.01, Math.abs(m.shift) - forwardDist * Math.tan(30 * rad))
+    result.push('Move ' + length(moveBy) + ' towards the TV centreline.')
+  }
   if (m.turn > angleLimit) result.push('Turn the seat ' + Math.round(m.turn) + '° towards the TV.')
-  if (Math.abs(m.tilt) > tiltLimit)
-    result.push((m.tilt > 0 ? 'Lower' : 'Raise') + ' the screen towards eye level.')
+  if (row.reason === 'TV too high' || m.tilt > tiltLimit || (m.top != null && m.top > 30))
+    result.push('Lower the screen towards eye level.')
+  else if (row.reason === 'TV too low' || m.tilt < -17.5)
+    result.push('Raise the screen towards eye level.')
   if (m.off <= angleLimit && row.distance !== 'In range') {
-    const near = m.fov > FOV_MAX
-    const d = imageRadius(panel, near ? 39 : 31, m.off)
+    const near = m.fov > tier.max
+    const rise = m.dist > m.flat ? Math.sqrt(Math.max(0, m.dist * m.dist - m.flat * m.flat)) : 0
+    const d = imageRadius(panel, near ? tier.max - 1 : tier.min + 1, m.off, rise)
     result.push('Move ' + length(Math.abs(m.flat - d)) + (near ? ' back.' : ' closer.'))
   }
   return result.join(' ') || 'The screen fits the target range. No obstructions detected.'
 }
+
 // A single-seat target can put the rest of a couch through other furniture.
 export function fitAtAngle(s, panel, target, W, D) {
   const piece = s.points[s.sofa],
     tv = s.points.tv
+  const viewer = occupant(s)
+  const posture = postureFor(viewer)
+  const rise = (s.centre ?? 1.1) - (s.eye ?? 1.06)
   const [x, z] = local(
     tv,
     seatOffset(piece, s.seat),
-    screenFrame(s).forward + imageRadius(panel, target) - 0.09,
+    screenFrame(s).forward + imageRadius(panel, target, 0, rise) - 0.09 - posture.backShift,
   )
   const p = { ...piece, x, z, a: norm(tv.a + 180) }
   constrain(p, W, D)
@@ -404,8 +568,10 @@ export function switchEighth(s, W, D) {
   useSeat(s, sofa, seat)
   return true
 }
+
 // Compare candidate placements for the entire sofa. Keep walls and occupied footprints clear.
 export function suggest(s, panel, sofa, W, D) {
+  const tier = tierFor(s.immersionTier)
   const piece = s.points[sofa],
     t = s.points.tv,
     analysis = analyse(s, panel)
@@ -413,7 +579,7 @@ export function suggest(s, panel, sofa, W, D) {
   const penalty = (r) =>
     r.grade * 30 +
     r.block.covered * 0.6 +
-    Math.abs(r.m.fov - 35) * 0.65 +
+    Math.abs(r.m.fov - tier.target) * 0.65 +
     Math.max(0, r.m.off - 20) +
     r.m.turn * 0.19 +
     Math.abs(r.m.tilt) * 0.24
@@ -432,7 +598,7 @@ export function suggest(s, panel, sofa, W, D) {
     }
   for (let ang = -50; ang <= 50; ang += 5)
     for (let radius of [0.91, 0.95, 1, 1.06, 1.13, 1.21, 1.3, 1.4, 1.5]) {
-      const d = imageRadius(panel, 36, ang) * radius - 0.09
+      const d = imageRadius(panel, tier.target, ang) * radius - 0.09
       const [x, z] = add(target, vec(t.a + ang), d)
       candidates.push({ x, z, a: norm(t.a + ang + 180) })
     }

@@ -3,6 +3,7 @@ import { clamp, deg, dot, norm, rad, vec } from './study.mjs'
 // Travel for the illustrative arm. Neither figure is a rating for real hardware.
 export const swivelLimit = 45,
   tiltLimit = 15
+export const torqueLimitNm = 200
 export const mountBearing = { back: 0, right: 270, front: 180, left: 90 }
 export function readAim(s) {
   const bound = (n, limit) => (Number.isFinite(n) ? clamp(Math.round(n), -limit, limit) : 0)
@@ -12,6 +13,7 @@ export function readAim(s) {
 // Sweep an 80 mm deep panel and backplate about the centre of the picture.
 // Extend the support only enough to clear the wall at the nearest corner.
 // Keep at least the full, flat panel width available for folding it back.
+// Compute static gravitational cantilever bending moment M = m * g * leverArm.
 export function mountShape(s, panel) {
   const yaw = (s.swivel || 0) * rad,
     pitch = (s.tvTilt || 0) * rad
@@ -22,13 +24,23 @@ export function mountShape(s, panel) {
   const depth = 0.08 * c + panel.h * Math.abs(sn)
   const inset = 0.002 + (panel.w * yawX + depth * yawZ) / 2
   const width = Math.max(panel.w, panel.w * yawZ + depth * yawX)
+  const toFace = inset + 0.04 * c * yawZ
+  const massKg = Number.isFinite(panel.weight) ? panel.weight : 0.0062 * (panel.diagonal || 65) ** 2
+  const torqueNm = Math.round(massKg * 9.80665 * toFace * 10) / 10
+  const torqueWarning = torqueNm > torqueLimitNm
+  const torqueMessage = torqueWarning
+    ? `High wall-stud torque (${Math.round(torqueNm)} N·m) — require dual-stud lag bolts and heavy-duty rated mount.`
+    : ''
   return {
     inset,
     width,
     depth,
-    toFace: inset + 0.04 * c * yawZ,
+    toFace,
     above: (panel.h * c) / 2 + Math.max(0, 0.08 * sn),
     below: (panel.h * c) / 2 - Math.min(0, 0.08 * sn),
+    torqueNm,
+    torqueWarning,
+    torqueMessage,
   }
 }
 

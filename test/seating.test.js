@@ -38,7 +38,7 @@ test('single chairs and a three-place sofa have independent occupancy', () => {
   moveViewer(s, b, chair, 0)
   assert.equal(occupant(s, chair, 0), a)
   moveViewer(s, a, 'main', -1)
-  assert.equal(s.eye, 1.14)
+  assert.equal(s.eye, 1.09)
   setEye(s, 1.12)
   useSeat(s, chair, 0)
   assert.equal(s.eye, 1.06)

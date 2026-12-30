@@ -61,10 +61,10 @@ test('Individual blinds remove the correct reflected ray paths for eight actual 
   const result = (closed) => evaluate(s, sp, room.dims, { mode: 'day', closed }).lighting
   const open = result([])
   assert.equal(open.exposed, 5)
-  assert.equal(open.rows[1].window.length, 12)
+  assert.equal(open.rows[1].window.length, 6)
   assert.equal(result([3]).rows[1].window.length, 0)
   assert.equal(result([2, 3]).exposed, 2)
-  assert.equal(result([1]).rows[3].window.length, 19)
+  assert.equal(result([1]).rows[3].window.length, 8)
   assert.equal(result([0, 1, 2, 3]).exposed, 0)
   assert.equal(evaluate(s, sp, room.dims, { mode: 'night' }).lighting.exposed, 0)
 })

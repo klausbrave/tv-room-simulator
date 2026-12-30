@@ -130,12 +130,12 @@ test('The north blind removes the centre-seat window reflection, while outer sea
   const sample = () => lighting(s, sp, dims, a, { mode: 'day', ...daylightOpenings(dims, c) })
   assert.deepEqual(
     sample().rows.map((r) => r.window.length),
-    [71, 54, 49],
+    [54, 27, 43],
   )
   c[1].open = 0
   assert.deepEqual(
     sample().rows.map((r) => r.window.length),
-    [26, 0, 24],
+    [21, 0, 24],
   )
 })
 test('Import preserves low seat heights and excludes footrests and mats from seating', () => {

@@ -11,14 +11,18 @@ const near = (a, b, eps = 0.001) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ '
 test('active room and the independent measured room template are valid', () => {
   checkRoom(current)
   checkRoom(example)
-  assert.throws(() => checkRoom({ ...example, openings: [...example.openings, ...example.openings] }))
+  assert.throws(() =>
+    checkRoom({ ...example, openings: [...example.openings, ...example.openings] }),
+  )
   assert.throws(() => checkRoom({ ...example, items: [] }))
   assert.throws(() => checkRoom({ ...example, items: [...example.items, ...example.items] }))
 })
 test('55 and 65 inch panel dimensions and the narrow opening', () => {
   const { W, openings } = showcase.dims
   const wall =
-    W - openings.find((o) => o.key === 'deck').far - (W - openings.find((o) => o.key === 'kitchen').near)
+    W -
+    openings.find((o) => o.key === 'deck').far -
+    (W - openings.find((o) => o.key === 'kitchen').near)
   near(wall, 1.44)
   near(1000 * (panel(65).w - wall), 4.3)
   near((1000 * (wall - panel(55).w)) / 2, 107.3)
@@ -31,8 +35,8 @@ test('larger diagonals increase the horizontal screen angle from a fixed seat', 
   )
   assert.ok(fields.every((v, i) => !v.behind && (!i || v.fov > fields[i - 1].fov)))
   near(fields[0].dist, 2.74)
-  near(fields[sizes.indexOf(55)].fov, 24.97, 0.05)
-  near(fields[sizes.indexOf(65)].fov, 29.29, 0.04)
+  near(fields[sizes.indexOf(55)].fov, 25.05, 0.05)
+  near(fields[sizes.indexOf(65)].fov, 29.42, 0.04)
 })
 test('align a piece to either side of the angle seam and constrain its footprint', () => {
   assert.equal(snapWallAngle(88), 90)

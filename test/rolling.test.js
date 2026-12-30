@@ -62,18 +62,20 @@ test('Console, rolling stand and wall use independent height settings', () => {
   near(s.centre, 1.4)
 })
 test('The same 30 cm roll changes the nearest cushion and sofa by different amounts', () => {
-  for (const [name, row, before, after] of [
-    ['pair', 1, '33.4', '37.8'],
-    ['ten', 7, '39.8', '46.1'],
+  for (const [name, row, before, after, azBefore, azAfter] of [
+    ['pair', 1, '33.4', '37.8', '33.4', '37.8'],
+    ['ten', 7, '39.4', '45.3', '39.8', '46.1'],
   ]) {
     const s = sample(name),
       p = byModel(s.model)
     assert.equal(analyse(s, p).rows[row].m.fov.toFixed(1), before)
+    assert.equal(analyse(s, p).rows[row].m.azimuthFov.toFixed(1), azBefore)
     const initial = screenFrame(s).origin
     assert.ok(apply(s, 'support=cart&advance=30'))
     near(screenFrame(s).origin[0] - initial[0], 0.3)
     near(s.centre, 1.16)
     assert.equal(analyse(s, p).rows[row].m.fov.toFixed(1), after)
+    assert.equal(analyse(s, p).rows[row].m.azimuthFov.toFixed(1), azAfter)
     near(roll(s.points.tv, -0.1, W, D, s.points), -0.1)
     near(roll(s.points.tv, 0.1, W, D, s.points), 0.1)
     near(roll(s.points.tv, -0.5, W, D, s.points), -0.221)

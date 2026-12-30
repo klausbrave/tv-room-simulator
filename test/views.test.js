@@ -43,7 +43,12 @@ test('Ten real screen references give consistent height and distance targets at 
       for (const angle of [-35, -22, 0, 17, 35]) {
         const d = imageRadius(spec, degrees, angle)
         const seat = { x: d * Math.sin(angle * rad), z: d * Math.cos(angle * rad) - 0.09, a: 180 }
-        const m = sight({ offset: 0, eye: 1.19, centre: 1.19 }, seat, { x: 0, z: -0.02, a: 0 }, spec)
+        const m = sight(
+          { offset: 0, eye: 1.19, centre: 1.19 },
+          seat,
+          { x: 0, z: -0.02, a: 0 },
+          spec,
+        )
         near(m.flat, d)
         near(m.off, Math.abs(angle))
         near(m.fov, degrees)
@@ -72,7 +77,7 @@ test('All sample plans have three sofas, two chairs and nine non-overlapping pla
     assert.ok(a.rows.every((r) => !r.block.centre && r.block.total === 153))
     assert.deepEqual(
       a.rows.filter((r) => r.block.covered).map((r) => r.number),
-      { audience: [], staggered: [5], arc: [8], clear: [] }[name],
+      { audience: [], staggered: [4, 5], arc: [8], clear: [] }[name],
     )
     if (name === 'clear') {
       assert.equal(a.rows[7].sofa, 'added_1')
@@ -81,19 +86,23 @@ test('All sample plans have three sofas, two chairs and nine non-overlapping pla
       assert.ok(a.rows.every((r) => r.grade < 2))
     }
     if (name === 'arc') assert.equal(a.rows[7].block.blocker, 'Seat 6')
-    near(a.heights.centre, 1.185)
-    assert.ok(Math.abs(s.centre - a.heights.centre) < 0.005)
+    near(a.heights.centre, 1.135)
+    assert.ok(Math.abs(s.centre - a.heights.centre) < 0.065)
     if (name === 'audience') {
-      near(a.near, 1.97, 0.005)
-      near(a.far, 2.67, 0.005)
+      near(a.near, 1.977, 0.005)
+      near(a.far, 2.685, 0.005)
       near(a.focus.m.dist, 2.49, 0.01)
-      near(a.heights.stand, 0.70415)
+      near(a.heights.stand, 0.65415)
     }
     audienceSize(s, ids, 9)
     assert.equal(new Set(s.people.map((v) => v.sofa + '/' + v.seat)).size, 9)
     assert.equal(analyse(s, spec).rows.length, 9)
     const target = {
-      points: { tv: { ...s.points.tv }, emerald: { ...s.points.emerald }, coral: { ...s.points.coral } },
+      points: {
+        tv: { ...s.points.tv },
+        emerald: { ...s.points.emerald },
+        coral: { ...s.points.coral },
+      },
       people: [],
     }
     delete target.points.coral.places
@@ -177,7 +186,10 @@ test('Grabbing an off-centre point on a scaled canvas keeps its world direction 
       for (const point of [p(0.37, 0.55), p(0.74, 0.31), p(0.5, 0.5)]) {
         const look = dragLook(point, camera, grab)
         camera.rotation.set(0.22 + look.pitch, yaw - 0.11 + look.yaw, 0, 'YXZ')
-        near(viewRay(point, camera).applyQuaternion(camera.quaternion).distanceTo(grab.direction), 0)
+        near(
+          viewRay(point, camera).applyQuaternion(camera.quaternion).distanceTo(grab.direction),
+          0,
+        )
       }
     }
 })

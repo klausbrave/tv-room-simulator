@@ -1,4 +1,4 @@
-import { clamp, constrain, intersects, norm, deg } from './study.mjs'
+import { clamp, constrain, intersects, norm, deg, rad } from './study.mjs'
 
 // All shop dimensions are starting estimates, in metres, including the arms.
 export const furniture = {
@@ -11,6 +11,47 @@ export const furniture = {
   stool: { label: 'Footstool', w: 0.42, d: 0.37, h: 0.35, cushion: 0, places: 0 },
   yoga: { label: 'Yoga mat', w: 0.7, d: 1.85, h: 0.01, cushion: 0, places: 0 },
 }
+
+// Biomechanical posture kinematics: torso recline angle, resting downward gaze
+// line-of-sight (ISO 9241-5 / Menozzi -12 deg upright), and head back-shift.
+export const POSTURES = Object.freeze({
+  upright: { id: 'upright', label: 'Upright', reclineDeg: 6, restingGazeDeg: -12, backShift: 0 },
+  lounging: {
+    id: 'lounging',
+    label: 'Lounging',
+    reclineDeg: 18,
+    restingGazeDeg: -4,
+    backShift: 0.045,
+  },
+  reclined: {
+    id: 'reclined',
+    label: 'Reclined',
+    reclineDeg: 30,
+    restingGazeDeg: 6,
+    backShift: 0.11,
+  },
+})
+
+export function postureFor(person) {
+  const key = person?.posture
+  return key && Object.hasOwn(POSTURES, key) ? POSTURES[key] : POSTURES.upright
+}
+
+export function restingGaze(person) {
+  return postureFor(person).restingGazeDeg
+}
+
+// Static foam / seat cushion deflection under ~500 N seated ischial load.
+export function cushionDeflection(id, chair = {}) {
+  const kind = chair.kind
+  if (kind === 'yoga') return 0
+  if (kind === 'dining' || (typeof id === 'string' && id.startsWith('chair-'))) return 0.008
+  if (kind === 'stool') return 0.015
+  if (kind === 'floor' || id === 'cushions' || (chair.cushion != null && chair.cushion <= 0.2))
+    return 0.02
+  return 0.048
+}
+
 // Share limits between editing and import. Low cushions change eye height.
 export function sizeLimits(p, W, D) {
   const floor = p.kind === 'floor',
@@ -44,12 +85,18 @@ export const occupant = (s, sofa = s.sofa, seat = s.seat) =>
   s.people.find((p) => p.sofa === sofa && p.seat === seat)
 export const cushionHeight = (id, p) =>
   p.cushion ?? (id === 'coral' ? 0.48 : id === 'emerald' ? 0.42 : 0.45)
+
+// Anthropometric seated eye height: compressed seat reference point + erect
+// sitting eye height (0.435 * stature) foreshortened by cos(reclineAngle).
 export function seatedEye(person, chair) {
-  return (
-    person.eye ??
-    Math.round((cushionHeight(person.sofa, chair) + chair.y + person.height * 0.00435) * 100) / 100
-  )
+  if (person.eye != null) return person.eye
+  const crown = cushionHeight(person.sofa, chair)
+  const compressed = Math.max(0, crown - cushionDeflection(person.sofa, chair))
+  const { reclineDeg } = postureFor(person)
+  const torsoEye = (person.height / 100) * 0.435 * Math.cos(reclineDeg * rad)
+  return Math.round((compressed + (chair.y || 0) + torsoEye) * 100) / 100
 }
+
 export function useSeat(s, sofa, seat) {
   s.sofa = sofa
   const slots = chairPlaces(s.points[sofa])
@@ -192,12 +239,15 @@ export function restoreSeating(target, saved, original, W, D) {
     )
       throw Error('Invalid viewer')
     if (!chairPlaces(target.points[v.sofa]).includes(v.seat)) throw Error('Invalid chair position')
-    target.people.push({
+    const restored = {
       profile: v.profile,
       sofa: v.sofa,
       seat: v.seat,
       height: clamp(v.height, 100, 210),
       eye: Number.isFinite(v.eye) ? clamp(v.eye, 0.7, 1.65) : undefined,
-    })
+    }
+    if (v.posture && Object.hasOwn(POSTURES, v.posture)) restored.posture = v.posture
+    if (typeof v.primary === 'boolean') restored.primary = v.primary
+    target.people.push(restored)
   }
 }

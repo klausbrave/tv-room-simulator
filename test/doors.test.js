@@ -167,7 +167,7 @@ test('one kitchen view serves all four panes, restores render state and caches u
   light.daylight.value = 0
   view(annex, light, true, doors.amount)
   view(annex, light, false, doors.amount)
-  doors.update('left',0,true)
+  doors.update('left', 0, true)
   view(annex, light, false, doors.amount)
   view(annex, light, false, doors.amount)
   assert.equal(doors.glass.day.value, 0)

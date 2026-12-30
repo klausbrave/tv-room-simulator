@@ -92,8 +92,10 @@ test('The rendered panel, sightline grid and sloped upper and lower edges agree'
   assert.equal(rays.length, 153)
   const m = sight(s, s.points.seat, tv, sp)
   for (const [edge, h] of [
-    [m.top, sp.h / 2],
-    [m.bottom, -sp.h / 2],
+    [m.top, sp.activeHeight / 2],
+    [m.bottom, -sp.activeHeight / 2],
+    [m.caseTop, sp.h / 2],
+    [m.caseBottom, -sp.h / 2],
   ]) {
     const q = fromMesh(0, h)
     near(edge, Math.atan2(q.y - s.eye, Math.hypot(q.x - m.eye[0], q.z - m.eye[1])) / rad)
